@@ -28,3 +28,6 @@ go.work
 
 # Kubeconfig might contain secrets
 *.kubeconfig
+
+# Examples Hegel saves to replay failing property tests
+.hegel/
