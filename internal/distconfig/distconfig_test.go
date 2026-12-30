@@ -2,9 +2,12 @@ package distconfig
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/google/go-cmp/cmp"
 	"hegel.dev/go/hegel"
@@ -15,6 +18,14 @@ import (
 )
 
 const cases = 1000
+
+// The defaults' option names and variables.
+const (
+	healthOption = "health-enabled"
+	healthVar    = "KC_HEALTH_ENABLED"
+	cacheOption  = "cache"
+	cacheVar     = "KC_CACHE"
+)
 
 // officialOrder is the order in which KeycloakDistConfigurator of the official
 // operator 26.8.4 registers the options of the supported fields.
@@ -46,9 +57,18 @@ func secretRef(secret, key string) *corev1.EnvVarSource {
 	}}
 }
 
+func drawSelector(ht *hegel.T) *corev1.SecretKeySelector {
+	ref := &corev1.SecretKeySelector{Key: hegel.Draw(ht, hegel.Text())}
+	ref.Name = hegel.Draw(ht, hegel.Text())
+	if hegel.Draw(ht, hegel.Booleans()) {
+		ref.Optional = new(hegel.Draw(ht, hegel.Booleans()))
+	}
+	return ref
+}
+
 // drawText draws any string, with blank ones often enough to matter.
 func drawText(ht *hegel.T) string {
-	return hegel.Draw(ht, hegel.OneOf[string](hegel.Text(), hegel.SampledFrom([]string{"", " ", "\t\n", "\x00", "\u00a0"})))
+	return hegel.Draw(ht, hegel.OneOf[string](hegel.Text(), hegel.SampledFrom([]string{"", " ", "\t\n", "\x00", "\x1f", "\u00a0", "\u2003"})))
 }
 
 // blank is what the official operator leaves out: nothing above U+0020.
@@ -93,15 +113,15 @@ func drawSpec(ht *hegel.T, kc *v2beta1.Keycloak) map[string]corev1.EnvVar {
 	}
 	list := func(field *[]string, name string) {
 		if set() {
-			*field = hegel.Draw(ht, hegel.Lists[string](hegel.Text()).MaxSize(4))
+			*field = hegel.Draw(ht, hegel.Lists[string](hegel.Text()))
 			literal(name, strings.Join(*field, ","))
 		}
 	}
 	ref := func(field **corev1.SecretKeySelector, name string) {
 		if set() {
-			secret, key := hegel.Draw(ht, hegel.Text()), hegel.Draw(ht, hegel.Text())
-			*field = secretRef(secret, key).SecretKeyRef
-			reference(name, secret, key)
+			v := drawSelector(ht)
+			*field = v
+			want[name] = corev1.EnvVar{Name: name, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: v.DeepCopy()}}
 		}
 	}
 
@@ -170,14 +190,18 @@ func drawSpec(ht *hegel.T, kc *v2beta1.Keycloak) map[string]corev1.EnvVar {
 		text(&spec.Proxy.Headers, "KC_PROXY_HEADERS")
 	}
 
-	// The Keycloak is named "kc", so its own admin Secret is "kc-initial-admin".
-	admin := "kc-initial-admin"
+	// Names short enough that the admin Secret's name is not cut.
+	kc.Name = strings.Repeat("a", hegel.Draw(ht, hegel.Integers(1, 49)))
+	admin := kc.Name + "-initial-admin"
 	if set() {
 		a := &v2beta1.BootstrapAdminSpec{}
 		spec.BootstrapAdmin = a
 		if set() {
-			admin = hegel.Draw(ht, hegel.Text())
-			a.User = &v2beta1.BootstrapAdminUser{Secret: new(admin)}
+			a.User = &v2beta1.BootstrapAdminUser{}
+			if set() {
+				admin = hegel.Draw(ht, hegel.Text())
+				a.User.Secret = new(admin)
+			}
 		}
 		if set() {
 			service := hegel.Draw(ht, hegel.Text())
@@ -196,21 +220,24 @@ func drawSpec(ht *hegel.T, kc *v2beta1.Keycloak) map[string]corev1.EnvVar {
 func drawOption(ht *hegel.T, name, envVar string) (v2beta1.ValueOrSecret, corev1.EnvVar) {
 	option := v2beta1.ValueOrSecret{Name: name}
 	want := corev1.EnvVar{Name: envVar}
-	switch hegel.Draw(ht, hegel.Integers(0, 2)) {
+	switch hegel.Draw(ht, hegel.Integers(0, 3)) {
 	case 0:
 		want.Value = drawText(ht)
 		option.Value = new(want.Value)
 	case 1:
-		secret, key := hegel.Draw(ht, hegel.Text()), hegel.Draw(ht, hegel.Text())
-		option.Secret = secretRef(secret, key).SecretKeyRef
-		want.ValueFrom = secretRef(secret, key)
+		option.Secret = drawSelector(ht)
+		want.ValueFrom = &corev1.EnvVarSource{SecretKeyRef: option.Secret.DeepCopy()}
+	case 3:
+		option.Value = new(drawText(ht))
+		option.Secret = drawSelector(ht)
+		want.ValueFrom = &corev1.EnvVarSource{SecretKeyRef: option.Secret.DeepCopy()}
 	}
 	return option, want
 }
 
 func setTemplateEnv(kc *v2beta1.Keycloak, env []corev1.EnvVar) {
 	kc.Spec.Unsupported = &v2beta1.UnsupportedSpec{PodTemplate: &corev1.PodTemplateSpec{
-		Spec: corev1.PodSpec{Containers: []corev1.Container{{Env: env}}},
+		Spec: corev1.PodSpec{Containers: []corev1.Container{{Env: env}, {Env: []corev1.EnvVar{{Name: "SIDECAR"}}}}},
 	}}
 }
 
@@ -255,17 +282,21 @@ func TestPrecedence(t *testing.T) {
 				// "db-url", "db.url" and "db_url" all name KC_DB_URL.
 				name := strings.ReplaceAll(optionName(envVar), "-", hegel.Draw(ht, hegel.SampledFrom([]string{"-", ".", "_"})))
 				// A second entry of the same name loses to the first.
-				for range hegel.Draw(ht, hegel.Integers(1, 2)) {
+				for i := range hegel.Draw(ht, hegel.Integers(1, 2)) {
+					if i > 0 {
+						name = strings.ReplaceAll(optionName(envVar), "-", hegel.Draw(ht, hegel.SampledFrom([]string{"-", ".", "_"})))
+					} else {
+						keys["KCKEY_"+strings.TrimPrefix(envVar, "KC_")] = name
+					}
 					option, v := drawOption(ht, name, envVar)
 					kc.Spec.AdditionalOptions = append(kc.Spec.AdditionalOptions, option)
 					if _, ok := listed[envVar]; !ok {
 						listed[envVar] = v
 					}
 				}
-				keys["KCKEY_"+strings.TrimPrefix(envVar, "KC_")] = name
 			}
 			if hegel.Draw(ht, hegel.Booleans()) {
-				v := corev1.EnvVar{Name: envVar, Value: hegel.Draw(ht, hegel.Text())}
+				_, v := drawOption(ht, "", envVar)
 				template = append(template, v)
 				want[envVar] = v
 			}
@@ -277,14 +308,21 @@ func TestPrecedence(t *testing.T) {
 				}
 			}
 		}
-		setTemplateEnv(kc, template)
 		for key, name := range keys {
 			want[key] = corev1.EnvVar{Name: key, Value: name}
 		}
+		want[healthVar] = corev1.EnvVar{Name: healthVar, Value: "true"}
+		want[cacheVar] = corev1.EnvVar{Name: cacheVar, Value: "ispn"}
+		for _, n := range append(slices.Sorted(maps.Keys(keys)), healthVar, cacheVar) {
+			if hegel.Draw(ht, hegel.Booleans()) {
+				v := corev1.EnvVar{Name: n, Value: hegel.Draw(ht, hegel.Text())}
+				template = append(template, v)
+				want[n] = v
+			}
+		}
+		setTemplateEnv(kc, template)
 
 		got := byName(ht, Env(kc))
-		delete(got, "KC_HEALTH_ENABLED")
-		delete(got, "KC_CACHE")
 		if diff := cmp.Diff(want, got); diff != "" {
 			ht.Note(diff)
 			ht.Fatal("precedence is not podTemplate, first-class fields, additionalOptions")
@@ -300,27 +338,42 @@ func TestOptionOrder(t *testing.T) {
 		firstClass := drawSpec(ht, kc)
 
 		var want []string
-		numbers := hegel.Draw(ht, hegel.Lists[int](hegel.Integers(0, 1000)).MaxSize(4))
-		template := make([]corev1.EnvVar, 0, len(numbers))
-		for _, n := range numbers {
-			name := fmt.Sprintf("TEMPLATE_%d", n)
-			template = append(template, corev1.EnvVar{Name: name})
+		add := func(name string) {
 			if !slices.Contains(want, name) {
 				want = append(want, name)
 			}
+		}
+		shared := append([]string{"TEMPLATE_0", "TEMPLATE_1", cacheVar, healthVar, "KC_X_0", "KCKEY_X_0"}, officialOrder...)
+		fromTemplate := hegel.Draw(ht, hegel.Lists[string](hegel.SampledFrom(shared)))
+		template := make([]corev1.EnvVar, 0, len(fromTemplate))
+		for _, name := range fromTemplate {
+			template = append(template, corev1.EnvVar{Name: name})
+			add(name)
 		}
 		setTemplateEnv(kc, template)
 		for _, name := range officialOrder {
 			if _, ok := firstClass[name]; ok {
-				want = append(want, name)
+				add(name)
 			}
 		}
-		want = append(want, "KC_HEALTH_ENABLED", "KC_CACHE")
-		for _, n := range hegel.Draw(ht, hegel.Lists[int](hegel.Integers(0, 1000)).MaxSize(6)) {
-			kc.Spec.AdditionalOptions = append(kc.Spec.AdditionalOptions, v2beta1.ValueOrSecret{Name: fmt.Sprintf("x-%d", n)})
-			name := fmt.Sprintf("KC_X_%d", n)
-			if !slices.Contains(want, name) {
-				want = append(want, name, fmt.Sprintf("KCKEY_X_%d", n))
+		options := make([]string, 0, 5+len(officialOrder))
+		options = append(options, cacheOption, healthOption, "health.enabled", "x-0", "x-1")
+		for _, envVar := range officialOrder {
+			options = append(options, optionName(envVar))
+		}
+		listed := hegel.Draw(ht, hegel.Lists[string](hegel.SampledFrom(options)))
+		if !slices.Contains(listed, healthOption) {
+			add(healthVar)
+		}
+		if !slices.Contains(listed, "cache") {
+			add(cacheVar)
+		}
+		for _, option := range listed {
+			kc.Spec.AdditionalOptions = append(kc.Spec.AdditionalOptions, v2beta1.ValueOrSecret{Name: option})
+			suffix := strings.ToUpper(strings.NewReplacer("-", "_", ".", "_").Replace(option))
+			add("KC_" + suffix)
+			if option != cacheOption && option != healthOption {
+				add("KCKEY_" + suffix)
 			}
 		}
 
@@ -337,6 +390,10 @@ func TestSameSpecSameList(t *testing.T) {
 	hegel.Test(t, func(ht *hegel.T) {
 		kc := newKeycloak()
 		drawSpec(ht, kc)
+		if hegel.Draw(ht, hegel.Booleans()) {
+			_, v := drawOption(ht, "", "FROM_TEMPLATE")
+			setTemplateEnv(kc, []corev1.EnvVar{v})
+		}
 		for range hegel.Draw(ht, hegel.Integers(0, 5)) {
 			name := hegel.Draw(ht, hegel.Text())
 			option, _ := drawOption(ht, name, "")
@@ -364,26 +421,37 @@ func TestSameSpecSameList(t *testing.T) {
 // Plan step 1: each option becomes its own KC_ variable and a KCKEY_ variable
 // holding the name as written. There is no KC_ADDITIONAL_OPTIONS.
 func TestEachOptionHasItsKey(t *testing.T) {
-	valid := func(name string) bool {
-		return !strings.ContainsFunc(name, func(r rune) bool {
-			return r != '_' && (r < '0' || r > '9') && (r < 'A' || r > 'Z')
-		})
-	}
 	hegel.Test(t, func(ht *hegel.T) {
 		name := hegel.Draw(ht, hegel.Text())
+		if hegel.Draw(ht, hegel.Booleans()) {
+			name += `"`
+		}
 		// An option named like a default has no key; TestDefaults covers it.
-		ht.Assume(name != "health-enabled" && name != "cache")
+		ht.Assume(name != healthOption && name != "cache")
 		kc := newKeycloak()
 		kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{{Name: name, Value: new("v")}}
 
-		env := Env(kc)
-		added := env[len(env)-2:]
-		suffix, isKC := strings.CutPrefix(added[0].Name, "KC_")
-		if !isKC || !valid(suffix) || added[0].Value != "v" {
-			ht.Fatalf("option %q became %v", name, added[0])
+		// SmallRye's rule, over the UTF-16 units of a Java string.
+		var suffix strings.Builder
+		for _, u := range utf16.Encode([]rune(name)) {
+			if u < 128 && (unicode.IsLetter(rune(u)) || unicode.IsDigit(rune(u))) {
+				suffix.WriteRune(unicode.ToUpper(rune(u)))
+			} else {
+				suffix.WriteByte('_')
+			}
 		}
-		if added[1].Name != "KCKEY_"+suffix || added[1].Value != name {
-			ht.Fatalf("option %q has the key %v", name, added[1])
+		if strings.HasSuffix(name, `"`) {
+			suffix.WriteByte('_')
+		}
+
+		env := Env(kc)
+		want := []corev1.EnvVar{
+			{Name: "KC_" + suffix.String(), Value: "v"},
+			{Name: "KCKEY_" + suffix.String(), Value: name},
+		}
+		if diff := cmp.Diff(want, env[len(env)-2:]); diff != "" {
+			ht.Note(diff)
+			ht.Fatalf("option %q did not become its variable and key", name)
 		}
 	}, hegel.WithTestCases(cases))
 }
@@ -393,28 +461,63 @@ func TestEachOptionHasItsKey(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	hegel.Test(t, func(ht *hegel.T) {
 		kc := newKeycloak()
-		want := map[string]string{"KC_HEALTH_ENABLED": "true", "KC_CACHE": "ispn"}
+		want := map[string]corev1.EnvVar{
+			healthVar: {Name: healthVar, Value: "true"},
+			cacheVar:  {Name: cacheVar, Value: "ispn"},
+		}
 		for _, d := range []struct{ name, envVar string }{
-			{"health-enabled", "KC_HEALTH_ENABLED"},
-			{"cache", "KC_CACHE"},
+			{healthOption, healthVar},
+			{cacheOption, cacheVar},
 		} {
 			if hegel.Draw(ht, hegel.Booleans()) {
-				value := drawText(ht)
-				kc.Spec.AdditionalOptions = append(kc.Spec.AdditionalOptions, v2beta1.ValueOrSecret{Name: d.name, Value: &value})
-				want[d.envVar] = value
+				option, v := drawOption(ht, d.name, d.envVar)
+				kc.Spec.AdditionalOptions = append(kc.Spec.AdditionalOptions, option)
+				want[d.envVar] = v
 			}
 		}
 
-		got := map[string]string{}
-		for _, v := range Env(kc) {
-			if v.ValueFrom == nil {
-				got[v.Name] = v.Value
-			}
+		// Another spelling does not replace the default; it only gets a key.
+		if hegel.Draw(ht, hegel.Booleans()) {
+			option, _ := drawOption(ht, "health.enabled", healthVar)
+			kc.Spec.AdditionalOptions = append(kc.Spec.AdditionalOptions, option)
+			want["KCKEY_HEALTH_ENABLED"] = corev1.EnvVar{Name: "KCKEY_HEALTH_ENABLED", Value: "health.enabled"}
 		}
+
+		got := byName(ht, Env(kc))
+		delete(got, "KC_BOOTSTRAP_ADMIN_USERNAME")
+		delete(got, "KC_BOOTSTRAP_ADMIN_PASSWORD")
 		// The map also holds no KCKEY_ companion: defaults have none.
 		if diff := cmp.Diff(want, got); diff != "" {
 			ht.Note(diff)
 			ht.Fatal("defaults are wrong")
+		}
+	}, hegel.WithTestCases(cases))
+}
+
+// The builders of step 2 add to and edit the list, so it must share nothing
+// with the object it was rendered from.
+func TestResultIsTheCallersOwn(t *testing.T) {
+	hegel.Test(t, func(ht *hegel.T) {
+		kc := newKeycloak()
+		drawSpec(ht, kc)
+		_, fromTemplate := drawOption(ht, "", "FROM_TEMPLATE")
+		setTemplateEnv(kc, []corev1.EnvVar{fromTemplate})
+		option, _ := drawOption(ht, "x", "KC_X")
+		kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{option}
+		before := kc.DeepCopy()
+
+		for _, v := range Env(kc) {
+			if v.ValueFrom != nil {
+				ref := v.ValueFrom.SecretKeyRef
+				ref.Name, ref.Key = ref.Name+"-edited", ref.Key+"-edited"
+				if ref.Optional != nil {
+					*ref.Optional = !*ref.Optional
+				}
+			}
+		}
+		if diff := cmp.Diff(before, kc); diff != "" {
+			ht.Note(diff)
+			ht.Fatal("editing the list changed the Keycloak")
 		}
 	}, hegel.WithTestCases(cases))
 }
@@ -449,4 +552,20 @@ func TestAdminSecretName(t *testing.T) {
 			t.Errorf("adminSecretName(%q) = %s, want %s", keycloak, got, want)
 		}
 	}
+}
+
+// The admin Secret's name must stay a usable object name however long the
+// Keycloak's name is.
+func TestAdminSecretNameFits(t *testing.T) {
+	part := hegel.Text().Alphabet("ab9").MinSize(1).MaxSize(63)
+	hegel.Test(t, func(ht *hegel.T) {
+		name := hegel.Draw(ht, part)
+		for range hegel.Draw(ht, hegel.Integers(0, 4)) {
+			name += hegel.Draw(ht, hegel.SampledFrom([]string{"-", "."})) + hegel.Draw(ht, part)
+		}
+		got := adminSecretName(name)
+		if len(got) > 63 || strings.Contains(got, ".") || strings.HasSuffix(got, "-") {
+			ht.Fatalf("adminSecretName(%q) = %q", name, got)
+		}
+	}, hegel.WithTestCases(cases))
 }
