@@ -1,0 +1,33 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: manager-role
+  namespace: gopher-key-operator-system
+rules:
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloaks
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloaks/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloaks/status
+  verbs:
+  - get
+  - patch
+  - update
