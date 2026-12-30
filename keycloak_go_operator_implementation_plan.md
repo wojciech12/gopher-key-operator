@@ -1,0 +1,254 @@
+# PLAN.md — Rebuilding `keycloak-operator` in Go (version 1)
+
+## 1. Summary and goals
+
+This plan builds a Go Kubernetes operator (Kubebuilder, controller-runtime) that deploys and runs Keycloak servers for a named list of `Keycloak` settings. It is version 1 of a rewrite of the official Quarkus/Java `keycloak-operator`.
+
+Version 1 is not a drop-in replacement for the official operator:
+
+* It does not accept unmodified upstream manifests. Upstream examples use fields that version 1 does not support (section 2).
+* It does not match the official operator one to one. Its behavior is checked against recorded output of the official operator for about 12 resources, and by property tests on our own code (section 5).
+* It does not take over servers the official operator already runs. Replacing it on running servers is a later decision (section 6).
+
+Goals:
+
+1. Deploy, configure, scale and update a Keycloak cluster for the 19 settings in section 2, with `Keycloak` (`k8s.keycloak.org/v2beta1`) as the only API version.
+2. Keep day-2 changes safe: switching a feature off removes its resources, a paused server is left alone, and an image change stops the old servers before the new ones start.
+3. Test pure logic with property tests written with Hegel (section 4).
+
+The parity target is Keycloak 26.8.4 and the official operator at its 26.8.4 release. The target moves only when we move it on purpose (step 6).
+
+## 2. Scope: version 1
+
+### Supported `Keycloak` spec fields
+
+Version 1 reads these 19 fields of `Keycloak` `v2beta1`:
+
+1. `instances`
+2. `image`
+3. `db`
+4. `http`
+5. `hostname`
+6. `ingress`
+7. `features`
+8. `transaction`
+9. `cache`
+10. `truststores`
+11. `additionalOptions`
+12. `unsupported.podTemplate`
+13. `proxy`
+14. `networkPolicy`
+15. `update` (only `RecreateOnImageChange` is accepted, step 4)
+16. `resources`
+17. `imagePullSecrets`
+18. `startOptimized`
+19. `bootstrapAdmin`
+
+### Fields not supported in version 1
+
+The other 12 of the official 31 fields are not supported: `admin`, `automountServiceAccountToken`, `env`, `httpManagement`, `import`, `livenessProbe`, `readinessProbe`, `scheduling`, `serviceMonitor`, `startupProbe`, `telemetry` and `tracing`.
+
+The CRD does not define them. A manifest that uses one is refused by `kubectl`. An API client without strict field checking is accepted, and the server drops the field before the operator sees it. Either way the operator ignores it.
+
+Upstream example manifests are therefore not applied unmodified. For example, the official example uses `proxy`, which is supported, and the `v2alpha1` API version, which is not.
+
+## 3. Roadmap
+
+The work is split into seven steps, 0 to 6. Each step ends with an exit check. Property tests are written in the step that writes the code they test (section 4).
+
+### Step 0 — Scaffold, pin and CI
+
+* Initialize with `kubebuilder init --domain k8s.keycloak.org --namespaced`. The operator then runs with a Role in its own namespace, not a ClusterRole, and watches only that namespace.
+* Create the API without `--group`. The API group is then `k8s.keycloak.org`, as upstream uses it. With `--group keycloak` it would become `keycloak.k8s.keycloak.org`.
+* Pin the Keycloak image to release 26.8.4, not `main`. On `main` the default image is a nightly build.
+* Go 1.26.12, which the Hegel module needs. Pin `hegel.dev/go/hegel` to exactly v0.11.5, since it is in beta. Tests run with `CGO_ENABLED=0`, so no CGO setup is needed for them.
+* Install the Hegel skill into `.agents/skills/hegel`.
+* Change the Makefile's `install` target to `kubectl apply --server-side`, because the CRD is larger than the 262,144-byte limit of a plain `kubectl apply` (step 1).
+* Keep Kubebuilder's leader election.
+* Dockerfile on `gcr.io/distroless/static:nonroot`. The image size is measured compressed, since the uncompressed image is larger. Step 6 checks the limit.
+* CI runs build, lint, unit tests and envtest.
+
+Exit: `make build` and `make manifests` succeed, and CI is green on the empty controller.
+
+### Step 1 — `Keycloak` type and option mapping
+
+* Define the `Keycloak` `v2beta1` types for the 19 fields in section 2.
+* Every optional scalar is a pointer, so "false" and "not set" are different values. `ingress.enabled` and `networkPolicy.enabled` default to true, as in the official operator.
+* Generate the CRD with `crd:generateEmbeddedObjectMeta=true`, so that labels and annotations inside `unsupported.podTemplate` are kept. Without it controller-gen drops `metadata` silently.
+* Define the status types as in step 3.
+* Port the option mapping (`internal/distconfig`) for these fields. The order is: `unsupported.podTemplate`, then the first-class fields, then `additionalOptions`, then `env`. `env` is the fourth level, below `additionalOptions`. Version 1 has no `env` field, so that level stays empty.
+* Each option becomes its own `KC_` variable plus a matching `KCKEY_` variable. There is no `KC_ADDITIONAL_OPTIONS` variable.
+* Set two defaults outside the option mapping: `health-enabled=true` and `cache=ispn`.
+* Name the pause annotation `operator.keycloak.org/pause`, as the official operator does. Step 3 reads it.
+* Property tests (section 4): the precedence rule (property 2) and a deterministic option order.
+
+Exit: the CRD installs with `kubectl apply --server-side` on a local API server, and the property tests pass with 1,000 cases each.
+
+### Step 2 — Pure builders
+
+Builders take the `Keycloak` object and return desired objects. They make no API calls.
+
+* Services: the main Service (`<name>-service`) and the headless discovery Service (`<name>-discovery`), with the custom labels and annotations from the spec.
+* StatefulSet: the three probes use `/health/started`, `/health/ready` and `/health/live` on the management port (9000 by default). `/health/startup` answers 404 on 26.8.4, so it is not used. The startup probe allows 600 failures, one per second, before the container restarts. Also TLS secret mounts, truststore mounts and Kubernetes CA handling.
+* `unsupported.podTemplate`: as in the official operator, the first container of the user's pod template is edited and its name and image are forced to Keycloak's. Labels and annotations are kept. The result never has a second container, and the user cannot replace the Keycloak image. A strategic merge does neither.
+* Ingress: TLS passthrough, edge and re-encrypt annotations.
+* NetworkPolicy: protects the JGroups discovery port.
+* The admin Secret is not a builder (step 3). The import Job is not a builder (step 5).
+* Property tests: the same input gives the same objects, and map order does not change the output, so no rollout happens without a real change.
+* Check against recorded official output (section 5) for the resources of this step: the StatefulSet, both Services, Ingress and NetworkPolicy, with the ignored values listed in section 5.
+
+Exit: the recorded-output comparison passes with the ignored values, and the property tests pass with 1,000 cases each.
+
+### Step 3 — First live loop
+
+* Reconcile with Server-Side Apply through `Client.Apply()`, field manager `keycloak-operator`, and `ForceOwnership`. Without force, the first conflict stops the apply. `client.Apply` is deprecated in controller-runtime v0.25.3.
+* Admin Secret `<name>-initial-admin`: created once, when missing, with a password from `crypto/rand`. It is never patched. Keycloak reads it only when it first creates the admin.
+* Owner references: every child resource is owned by its `Keycloak`, so deleting the `Keycloak` removes them.
+* Switched-off resources: when `ingress.enabled` or `networkPolicy.enabled` is false, the operator deletes the resource it owns. Add one test per switch: off deletes it, not set creates it.
+* Status: conditions `Ready`, `HasErrors`, `RollingUpdate` and `RecreateUpdateUsed`. Also `observedGeneration`, `instances`, `selector`, and the scale subresource. Conditions have no `reason` field, as in the official operator, so the condition type is not `metav1.Condition`. Status is written only when it differs.
+* Pause: while the annotation `operator.keycloak.org/pause` is `"true"`, the operator changes no child resource.
+* Secrets and ConfigMaps: the operator does not cache them. It reads them by name, and reads again after 60 seconds. This covers the TLS and database Secrets and the ConfigMaps that truststores and the cache file use. A hash of the content goes into the pod template and triggers a rollout when it changes. A rotated Secret is noticed up to 60 seconds later. Kubebuilder's default client would list and cache all Secrets, so the operator's RBAC rule for Secrets is `get` only.
+* Live test in `kind`: Postgres and TLS Secrets are set up. Run one `kind` cluster per operator, one after the other. The official operator and ours never share a cluster, because their CRDs are cluster-wide.
+* Property tests (section 4): property 1 (idempotence), property 3 (secret rotation), property 4 (pause), and the stateful sequence (suite C) with `Create`, `RotateDBSecret`, `Scale`, `Pause`, `MutateHostname` and `Unpause`.
+
+Exit: a `Keycloak` with Postgres and TLS in `kind` brings up ready pods, exposes Ingress, handles scale-up, scale-down and spec changes, deletes a switched-off Ingress or NetworkPolicy, and passes the property tests.
+
+### Step 4 — Safe image updates
+
+* Until this step, a changed image is not rolled out. The StatefulSet keeps the old image, and `HasErrors` reports that the change was not applied.
+* `update` accepts only `RecreateOnImageChange`. The operator scales the StatefulSet to zero, waits until no old pod runs, then sets the new image and scales up. The `RecreateUpdateUsed` condition shows that this path ran. Other values are refused by the CRD.
+* `Auto` is not supported. It would need an extra update Job, which the plan does not define.
+* Property 4 covers this path: after a pause, an image change needs at least two passes, one to stop and one to start.
+
+Exit: in `kind`, an image change stops all old pods before the first new pod starts.
+
+### Step 5 — Realm import
+
+* `KeycloakRealmImport` `v2beta1`. The realm is a `apiextensionsv1.JSON` value, so the whole realm is stored unchanged.
+* Limit: the realm is stored in a Secret, and a Secret is refused above 1 MiB (1,048,576 bytes). A realm that is larger than that is accepted by the CRD, but its Secret is refused. The operator reports this in status.
+* `placeholders`: values are filled from Secrets before the import.
+* Wait until the target StatefulSet has more than zero ready replicas, then create the import Job.
+* The import Job is created once, from the live StatefulSet's pod template. Editing a `KeycloakRealmImport` does not import again. A Job's pod template cannot change, so a second apply with a new image is refused.
+* The realm Secret holds realm secrets until its `KeycloakRealmImport` is deleted. The docs tell users to delete the import once it is `Done`.
+* Conditions `Started`, `Done` and `HasErrors`. An existing realm is not overwritten.
+* Suite C gains the `ImportRealm` step.
+
+Exit: the import reaches `Done` in `kind`. A realm above 1 MiB sets `HasErrors` with the size reason. Changing the image of an import does not fail.
+
+### Step 6 — Release
+
+* Image: distroless, under 30 MB compressed, measured. Memory is measured and reported. No memory target is set until it is measured.
+* Manifests: Kustomize, with CRDs installed by `kubectl apply --server-side`.
+* Signing (cosign), SBOM (syft) and `govulncheck` in CI.
+* RBAC: the generated Role is checked against the rights decided in step 0.
+* Release check: at each Keycloak release, compare our CRDs with the official ones using `kubernetes-sigs/crdify`. `oasdiff` reported no breaking change when an `ingress` field was renamed, so it is not used. Regenerate the recorded official output for the new release before the pin moves.
+* Moving to a newer Keycloak release is a separate change, made on purpose.
+
+Exit: all checks pass on the release candidate, and the release check passes.
+
+## 4. Property-based tests
+
+* Property tests are written with the Hegel skill (`.agents/skills/hegel`, installed in step 0), in the same step as the code they test.
+* Each property test set is reviewed from a fresh context with `hegel-review` before its pull request opens.
+* Module: `hegel.dev/go/hegel`, pinned to v0.11.5. Tests use `hegel.Draw`, `hegel.Booleans` and `ht.Note`. `ht.Note` prints the Kubernetes object diff on a shrunk failure.
+* CI runs 1,000 cases per property.
+
+Properties by step:
+
+| Step | Property | Rule |
+|---|---|---|
+| 1 | 2: precedence | For any `additionalOptions` key that overlaps a first-class field, the rendered environment follows the order in step 1. |
+| 1 | Option order | The same spec always renders the same option list. |
+| 2 | Builders | The same input gives the same objects, and map order does not change the output. |
+| 3 | 1: idempotence | Reconciling twice with no change does not change any child resource. Checked in envtest through `resourceVersion`. |
+| 3 | 3: secret rotation | Changing bytes of a referenced TLS or database Secret or ConfigMap changes the hash in the pod template. Changing an unreferenced Secret in the same namespace does not. |
+| 3 | 4: pause | While `operator.keycloak.org/pause` is `"true"`, any sequence of spec changes leaves child resources unchanged. After unpausing, the operator settles on the desired state, with the admin Secret and update annotations ignored. |
+| 3 | Suite C | Stateful sequence in envtest: `Create`, `RotateDBSecret`, `Scale`, `Pause`, `MutateHostname`, `Unpause`. |
+| 5 | Suite C | Adds `ImportRealm`. |
+
+## 5. Check against the official operator
+
+The check is a recorded comparison, not a proof.
+
+* The official operator is not published to Maven Central (the lookup returns 404). Its output is recorded from its source at the 26.8.4 release. Its own tests need Quarkus and a mocked context.
+* The recorded output covers about 12 resources. It is produced for a fixed set of `Keycloak` objects that use the supported fields of section 2. The resources include the StatefulSet, both Services, Ingress and NetworkPolicy.
+* These values are ignored in the comparison, because they cannot match between two runs:
+  * the admin password, which is random;
+  * the `update-hash` annotation, and the `watched-*-hash` annotations. Both hash text made by Java's serializer.
+* Wording: the check says that the output agrees with the official output on every value that is not ignored.
+
+## 6. Later
+
+Version 1 leaves out the parts below. The table shows what version 1 uses instead, and what it lacks.
+
+| Part | Version 1 uses instead | What it lacks |
+|---|---|---|
+| Tracing, custom metrics, dashboards | The metrics and JSON logs Kubebuilder already provides | Trace views, per-step timings, ready-made alerts |
+| Live comparison with Java | Recorded official output for about 12 resources, plus property tests on our code | Random combinations compared with Java |
+| Daily upstream check | A check at each Keycloak release (step 6) | Early notice |
+| Helm and OLM | The Kustomize manifests Kubebuilder already provides | Helm installs and an OperatorHub listing |
+| `v2alpha1` client resources | Clients inside realm imports, or set in Keycloak | Clients declared as their own resources |
+
+### 6.1 Tracing, custom metrics and dashboards
+
+* OpenTelemetry tracing: a root span per reconcile and child spans per resource apply and per secret hash. W3C `traceparent` is propagated on Kubernetes client calls. A `keycloak.org/traceparent` annotation links the reconcile to an external deployment trace. Configure with the standard `OTEL_*` variables. No-op when unset.
+* Custom Prometheus metrics: `keycloak_operator_instance_ready`, `keycloak_operator_replicas`, `keycloak_operator_step_duration_seconds`, `keycloak_operator_ssa_patches_total`, `keycloak_operator_secret_rotations_total`, `keycloak_operator_realm_imports_total`, `keycloak_operator_upstream_spec_drift_info`.
+* When a metric's version changes, its old series must be deleted. An upgrade otherwise leaves the old `ready` series at 1.
+* Structured logs carry `trace_id`, `span_id`, `keycloak_cr` and `namespace`. Kubernetes Events mark critical transitions.
+* Packaging: a `ServiceMonitor`, Grafana dashboards, PrometheusRule alert templates, and a local OpenTelemetry stack for `kind`.
+* Image size: a manager with both OpenTelemetry exporters is 46 MB, or 15 MB compressed. The step 6 image limit must be measured again when this part lands.
+* Exit: one CR update gives a complete trace from reconcile through secret hash, Service and StatefulSet apply, to API round trips. The Grafana panels fill in.
+
+### 6.2 Live comparison with the Java operator
+
+* A differential harness: a Java CLI wrapper or a dry-run daemon around the official operator's resource builders. For each `Keycloak` object drawn by Hegel, the output of both operators is canonicalized (sorted environment variables, normalized map order, no timestamps) and compared with `cmp.Diff`. A failing case shrinks to the smallest object.
+* Suite A runs this comparison for 1,000 or more cases. Property 5 runs stateful sequences side by side in two kind namespaces, one per operator, and compares status conditions and child topology at quiescence.
+* The comparison list includes NetworkPolicy. The ignored values of section 5 apply.
+* Exit: 1,000 cases per property agree on every value that is not ignored.
+
+### 6.3 Daily upstream check
+
+* Scheduled workflow at 05:00 UTC, plus manual runs.
+* Watched paths in `keycloak/keycloak`: the CRD sources, the controller sources, and `Constants.java` and `Config.java`. The test sources are reference only.
+* A depth-1 clone cannot diff: `git diff` exits 128 with `Invalid revision range`. Clone with `--filter=blob:none` instead.
+* CRDs are compared with `kubernetes-sigs/crdify`, not `oasdiff`, which missed a renamed field.
+* Post a comment only when there is a new commit. The saved commit moves only when a person moves it, so a daily comment would repeat until then.
+* GitHub turns off scheduled workflows in public repositories after 60 days without activity.
+* Start it after the first working version (step 3).
+
+### 6.4 Helm and OLM packages
+
+* Helm chart with the `--set crds.enabled` convention.
+* OLM bundle with `operator-sdk generate bundle` and `operator-sdk bundle validate`.
+* Version 1 ships the Kustomize manifests that Kubebuilder already provides.
+
+### 6.5 OIDC and SAML client resources
+
+* `KeycloakOIDCClient` and `KeycloakSAMLClient`, `v2alpha1`, reconciled through the Keycloak Admin REST API v2 with mTLS and an admin Secret, a polling sync and finalizers for server-side cleanup.
+* Version 1: clients are declared inside realm imports, or set in Keycloak.
+
+### 6.6 Replacing the official operator on running servers
+
+Not in version 1. A version that must replace the official operator on running servers needs:
+
+* all 31 `Keycloak` fields;
+* both API versions. A cluster whose CRD once stored `v2alpha1` refuses a CRD without it;
+* the ServiceMonitor for Keycloak;
+* the update Job for the `Auto` strategy;
+* a takeover step for resources the official operator owns. Its field manager still owns the fields it set, so a removed field can stay.
+
+### 6.7 Scale benchmark
+
+* 100 or more `Keycloak` objects across namespaces, with a memory figure. The memory target is set only after step 6 measures it.
+
+## 7. Milestones and gates
+
+| Step | Milestone | Gate |
+|---|---|---|
+| 0 | Scaffold, pin, CI | `make build`, `make manifests`, CI green |
+| 1 | Types and option mapping | CRD installs with server-side apply; property tests pass |
+| 2 | Builders | Recorded-output comparison passes; property tests pass |
+| 3 | First live loop | `kind` deploy with Postgres and TLS; property tests 1, 3, 4 and suite C pass |
+| 4 | Safe image updates | In `kind`, old pods stop before new ones start |
+| 5 | Realm import | Import reaches `Done`; realms above 1 MiB report `HasErrors` |
+| 6 | Release | Signed image under 30 MB compressed, SBOM, `govulncheck`, release check |
