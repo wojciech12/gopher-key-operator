@@ -61,7 +61,7 @@ The work is split into seven steps, 0 to 6. Each step ends with an exit check. P
 * Initialize with `kubebuilder init --domain k8s.keycloak.org --namespaced`. The operator then runs with a Role in its own namespace, not a ClusterRole, and watches only that namespace.
 * Create the API without `--group`. The API group is then `k8s.keycloak.org`, as upstream uses it. With `--group keycloak` it would become `keycloak.k8s.keycloak.org`.
 * Pin the Keycloak image to release 26.8.4, not `main`. On `main` the default image is a nightly build.
-* Go 1.26.12, which the Hegel module needs. Pin `hegel.dev/go/hegel` to exactly v0.11.5, since it is in beta. Tests run with `CGO_ENABLED=0`, so no CGO setup is needed for them.
+* Go 1.27.5. The Hegel module needs Go 1.26.12 or newer. Pin `hegel.dev/go/hegel` to exactly v0.11.5, since it is in beta. Tests run with `CGO_ENABLED=0`, so no CGO setup is needed for them.
 * Install the Hegel skill into `.agents/skills/hegel`.
 * Change the Makefile's `install` target to `kubectl apply --server-side`, because the CRD is larger than the 262,144-byte limit of a plain `kubectl apply` (step 1).
 * Keep Kubebuilder's leader election.
