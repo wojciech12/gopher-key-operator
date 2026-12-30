@@ -1,0 +1,31 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: peers
+  namespace: identity
+spec:
+  http:
+    tlsSecret: server-tls
+    httpEnabled: true
+  features:
+    enabled:
+      - multi-site
+    disabled:
+      - device-flow
+  networkPolicy:
+    http:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress
+    https:
+      - podSelector:
+          matchLabels:
+            role: proxy
+      - ipBlock:
+          cidr: 10.0.0.0/8
+          except:
+            - 10.1.0.0/16
+    management:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring

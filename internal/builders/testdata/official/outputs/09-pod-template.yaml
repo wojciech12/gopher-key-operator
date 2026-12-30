@@ -1,0 +1,246 @@
+---
+apiVersion: "apps/v1"
+kind: "StatefulSet"
+metadata:
+  annotations:
+    operator.keycloak.org/migrating: "false"
+    operator.keycloak.org/update-hash: "7e6325a430479580d492e39a046224dd22a379f855bd5b75b84b06151019b0ed"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "templated"
+  name: "templated"
+  namespace: "identity"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "templated"
+  serviceName: "templated-discovery"
+  template:
+    metadata:
+      annotations:
+        example.com/sidecar: "true"
+      labels:
+        team: "identity"
+        app: "keycloak"
+        app.kubernetes.io/managed-by: "keycloak-operator"
+        app.kubernetes.io/instance: "templated"
+        app.kubernetes.io/component: "server"
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - args:
+        - "-Djgroups.bind.address=$(POD_IP)"
+        - "start-dev"
+        env:
+        - name: "KC_DB"
+          value: "dev-file"
+        - name: "JAVA_OPTS_APPEND"
+          value: "-Dexample=true"
+        - name: "KC_BOOTSTRAP_ADMIN_USERNAME"
+          valueFrom:
+            secretKeyRef:
+              key: "username"
+              name: "templated-initial-admin"
+        - name: "KC_BOOTSTRAP_ADMIN_PASSWORD"
+          valueFrom:
+            secretKeyRef:
+              key: "password"
+              name: "templated-initial-admin"
+        - name: "KC_HEALTH_ENABLED"
+          value: "true"
+        - name: "KC_CACHE"
+          value: "ispn"
+        - name: "HTTP_PROXY"
+          value: "http://proxy.example.com:3128"
+        - name: "HTTPS_PROXY"
+          value: "http://proxy.example.com:3129"
+        - name: "NO_PROXY"
+          value: ".cluster.local,.svc"
+        - name: "POD_IP"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "status.podIP"
+        - name: "KC_SPI_CACHE_EMBEDDED_DEFAULT_MACHINE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "spec.nodeName"
+        - name: "KC_CACHE_EMBEDDED_NODE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "metadata.name"
+        - name: "KC_TELEMETRY_SERVICE_NAME"
+          value: "templated"
+        - name: "KC_TELEMETRY_RESOURCE_ATTRIBUTES"
+          value: "k8s.namespace.name=identity"
+        image: "quay.io/keycloak/keycloak:26.8.4"
+        imagePullPolicy: "IfNotPresent"
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: "/health/live"
+            port: 9000
+            scheme: "HTTP"
+          periodSeconds: 10
+        name: "keycloak"
+        ports:
+        - containerPort: 8787
+          name: "debug"
+        - containerPort: 8443
+          name: "https"
+          protocol: "TCP"
+        - containerPort: 8080
+          name: "http"
+          protocol: "TCP"
+        - containerPort: 9000
+          name: "management"
+          protocol: "TCP"
+        readinessProbe:
+          httpGet:
+            path: "/custom"
+            port: 1234
+        resources:
+          limits:
+            memory: "2Gi"
+          requests:
+            memory: "1700Mi"
+        startupProbe:
+          failureThreshold: 600
+          httpGet:
+            path: "/health/started"
+            port: 9000
+            scheme: "HTTP"
+          periodSeconds: 1
+        volumeMounts:
+        - mountPath: "/opt/keycloak/themes/custom"
+          name: "themes"
+      - env:
+        - name: "KC_DB"
+          value: "untouched"
+        image: "busybox:1"
+        name: "log-shipper"
+      dnsPolicy: "Default"
+      imagePullSecrets:
+      - name: "from-spec"
+      initContainers:
+      - image: "busybox:1"
+        name: "fetch-themes"
+      restartPolicy: "Always"
+      serviceAccountName: "keycloak"
+      terminationGracePeriodSeconds: 90
+      topologySpreadConstraints:
+      - maxSkew: 2
+        topologyKey: "kubernetes.io/hostname"
+        whenUnsatisfiable: "DoNotSchedule"
+      volumes:
+      - emptyDir: {}
+        name: "themes"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "templated"
+  name: "templated-service"
+  namespace: "identity"
+spec:
+  ports:
+  - name: "http"
+    port: 8080
+    protocol: "TCP"
+    targetPort: 8080
+  - name: "management"
+    port: 9000
+    protocol: "TCP"
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "templated"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "templated"
+  name: "templated-discovery"
+  namespace: "identity"
+spec:
+  clusterIP: "None"
+  ports:
+  - name: "tcp"
+    port: 7800
+    protocol: "TCP"
+  publishNotReadyAddresses: true
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "templated"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "Ingress"
+metadata:
+  annotations:
+    route.openshift.io/termination: "edge"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "templated"
+  name: "templated-ingress"
+  namespace: "identity"
+spec:
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: "templated-service"
+            port:
+              name: "http"
+        pathType: "ImplementationSpecific"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "NetworkPolicy"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "templated"
+  name: "templated-network-policy"
+  namespace: "identity"
+spec:
+  ingress:
+  - ports:
+    - port: 8080
+      protocol: "TCP"
+  - from:
+    - podSelector:
+        matchLabels:
+          app: "keycloak"
+          app.kubernetes.io/managed-by: "keycloak-operator"
+          app.kubernetes.io/instance: "templated"
+    ports:
+    - port: 7800
+      protocol: "TCP"
+    - port: 57800
+      protocol: "TCP"
+  - ports:
+    - port: 9000
+      protocol: "TCP"
+  podSelector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "templated"
+  policyTypes:
+  - "Ingress"

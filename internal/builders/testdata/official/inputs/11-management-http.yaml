@@ -1,0 +1,23 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: metrics
+  namespace: identity
+spec:
+  http:
+    tlsSecret: server-tls
+  additionalOptions:
+    - name: metrics-enabled
+      value: "true"
+    - name: health-enabled
+      value: "false"
+    - name: http-management-scheme
+      value: http
+    - name: http-management-relative-path
+      value: /management/
+    - name: http-relative-path
+      value: /auth
+    - name: log-level
+      secret:
+        name: logging
+        key: level

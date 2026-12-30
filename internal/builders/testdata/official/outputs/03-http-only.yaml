@@ -1,0 +1,251 @@
+---
+apiVersion: "apps/v1"
+kind: "StatefulSet"
+metadata:
+  annotations:
+    operator.keycloak.org/migrating: "false"
+    operator.keycloak.org/update-hash: "6de51bfbbdf78b7ebec0ea918221e4217edf9db4974c1dda01367bd4212ac539"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "plain"
+  name: "plain"
+  namespace: "identity"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "plain"
+  serviceName: "plain-discovery"
+  template:
+    metadata:
+      labels:
+        app: "keycloak"
+        app.kubernetes.io/managed-by: "keycloak-operator"
+        app.kubernetes.io/instance: "plain"
+        app.kubernetes.io/component: "server"
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - args:
+        - "-Djgroups.bind.address=$(POD_IP)"
+        - "--verbose"
+        - "start"
+        env:
+        - name: "KC_HOSTNAME"
+          value: "http://plain.example.com:8180/auth"
+        - name: "KC_HTTP_ENABLED"
+          value: "true"
+        - name: "KC_HTTP_PORT"
+          value: "8180"
+        - name: "KC_HTTPS_PORT"
+          value: "8443"
+        - name: "KC_BOOTSTRAP_ADMIN_USERNAME"
+          valueFrom:
+            secretKeyRef:
+              key: "username"
+              name: "plain-initial-admin"
+        - name: "KC_BOOTSTRAP_ADMIN_PASSWORD"
+          valueFrom:
+            secretKeyRef:
+              key: "password"
+              name: "plain-initial-admin"
+        - name: "KC_HEALTH_ENABLED"
+          value: "true"
+        - name: "KC_CACHE"
+          value: "ispn"
+        - name: "HTTP_PROXY"
+          value: "http://proxy.example.com:3128"
+        - name: "HTTPS_PROXY"
+          value: "http://proxy.example.com:3129"
+        - name: "NO_PROXY"
+          value: ".cluster.local,.svc"
+        - name: "POD_IP"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "status.podIP"
+        - name: "KC_SPI_CACHE_EMBEDDED_DEFAULT_MACHINE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "spec.nodeName"
+        - name: "KC_CACHE_EMBEDDED_NODE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "metadata.name"
+        - name: "KC_TELEMETRY_SERVICE_NAME"
+          value: "plain"
+        - name: "KC_TELEMETRY_RESOURCE_ATTRIBUTES"
+          value: "k8s.namespace.name=identity"
+        image: "quay.io/keycloak/keycloak:26.8.4"
+        imagePullPolicy: "Always"
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: "/health/live"
+            port: 9000
+            scheme: "HTTP"
+          periodSeconds: 10
+        name: "keycloak"
+        ports:
+        - containerPort: 8443
+          name: "https"
+          protocol: "TCP"
+        - containerPort: 8080
+          name: "http"
+          protocol: "TCP"
+        - containerPort: 9000
+          name: "management"
+          protocol: "TCP"
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: "/health/ready"
+            port: 9000
+            scheme: "HTTP"
+          periodSeconds: 10
+        resources:
+          limits:
+            memory: "2Gi"
+          requests:
+            memory: "1700Mi"
+        startupProbe:
+          failureThreshold: 600
+          httpGet:
+            path: "/health/started"
+            port: 9000
+            scheme: "HTTP"
+          periodSeconds: 1
+      dnsPolicy: "ClusterFirst"
+      restartPolicy: "Always"
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app: "keycloak"
+            app.kubernetes.io/managed-by: "keycloak-operator"
+            app.kubernetes.io/instance: "plain"
+            app.kubernetes.io/component: "server"
+        maxSkew: 1
+        topologyKey: "topology.kubernetes.io/zone"
+        whenUnsatisfiable: "ScheduleAnyway"
+      - labelSelector:
+          matchLabels:
+            app: "keycloak"
+            app.kubernetes.io/managed-by: "keycloak-operator"
+            app.kubernetes.io/instance: "plain"
+            app.kubernetes.io/component: "server"
+        maxSkew: 1
+        topologyKey: "kubernetes.io/hostname"
+        whenUnsatisfiable: "ScheduleAnyway"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  annotations:
+    example.com/scrape: "true"
+  labels:
+    app: "overridden"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "plain"
+    team: "identity"
+  name: "login"
+  namespace: "identity"
+spec:
+  ports:
+  - name: "http"
+    port: 80
+    protocol: "TCP"
+    targetPort: 8180
+  - name: "management"
+    port: 9000
+    protocol: "TCP"
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "plain"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "plain"
+  name: "plain-discovery"
+  namespace: "identity"
+spec:
+  clusterIP: "None"
+  ports:
+  - name: "tcp"
+    port: 7800
+    protocol: "TCP"
+  publishNotReadyAddresses: true
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "plain"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "Ingress"
+metadata:
+  annotations:
+    route.openshift.io/termination: "edge"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "plain"
+  name: "plain-ingress"
+  namespace: "identity"
+spec:
+  rules:
+  - host: "plain.example.com"
+    http:
+      paths:
+      - backend:
+          service:
+            name: "login"
+            port:
+              name: "http"
+        pathType: "ImplementationSpecific"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "NetworkPolicy"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "plain"
+  name: "plain-network-policy"
+  namespace: "identity"
+spec:
+  ingress:
+  - ports:
+    - port: 8180
+      protocol: "TCP"
+  - from:
+    - podSelector:
+        matchLabels:
+          app: "keycloak"
+          app.kubernetes.io/managed-by: "keycloak-operator"
+          app.kubernetes.io/instance: "plain"
+    ports:
+    - port: 7800
+      protocol: "TCP"
+    - port: 57800
+      protocol: "TCP"
+  - ports:
+    - port: 9000
+      protocol: "TCP"
+  podSelector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "plain"
+  policyTypes:
+  - "Ingress"

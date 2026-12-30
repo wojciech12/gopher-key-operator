@@ -1,0 +1,32 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: example-kc
+  namespace: identity
+spec:
+  instances: 3
+  db:
+    vendor: postgres
+    host: postgres-db
+    port: 5432
+    database: keycloak
+    schema: public
+    usernameSecret:
+      name: keycloak-db-secret
+      key: username
+    passwordSecret:
+      name: keycloak-db-secret
+      key: password
+    poolInitialSize: 1
+    poolMinSize: 2
+    poolMaxSize: 3
+  http:
+    tlsSecret: example-tls-secret
+  hostname:
+    hostname: keycloak.example.com
+    strict: true
+    backchannelDynamic: false
+  proxy:
+    headers: xforwarded
+  ingress:
+    className: nginx

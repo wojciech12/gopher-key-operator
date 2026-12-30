@@ -1,0 +1,10 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: bare
+  namespace: identity
+spec:
+  ingress:
+    enabled: false
+  networkPolicy:
+    enabled: false

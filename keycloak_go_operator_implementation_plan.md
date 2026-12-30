@@ -77,7 +77,7 @@ Exit: `make build` and `make manifests` succeed, and CI is green on the empty co
 * Generate the CRD with `crd:generateEmbeddedObjectMeta=true`, so that labels and annotations inside `unsupported.podTemplate` are kept. Without it controller-gen drops `metadata` silently.
 * Define the status types as in step 3.
 * Port the option mapping (`internal/distconfig`) for these fields. The order is: `unsupported.podTemplate`, then the first-class fields, then `additionalOptions`, then `env`. `env` is the fourth level, below `additionalOptions`. Version 1 has no `env` field, so that level stays empty.
-* Each option becomes its own `KC_` variable plus a matching `KCKEY_` variable. There is no `KC_ADDITIONAL_OPTIONS` variable.
+* Each option becomes its own `KC_` variable. An `additionalOptions` entry also gets a matching `KCKEY_` variable, unless it is named like one of the two defaults below. Spec fields get none. There is no `KC_ADDITIONAL_OPTIONS` variable.
 * Set two defaults outside the option mapping: `health-enabled=true` and `cache=ispn`.
 * Name the pause annotation `operator.keycloak.org/pause`, as the official operator does. Step 3 reads it.
 * Property tests (section 4): the precedence rule (property 2) and a deterministic option order.
@@ -86,13 +86,14 @@ Exit: the CRD installs with `kubectl apply --server-side` on a local API server,
 
 ### Step 2 — Pure builders
 
-Builders take the `Keycloak` object and return desired objects. They make no API calls.
+Builders take the `Keycloak` object and return desired objects. They make no API calls. What else the StatefulSet depends on is passed in: the default image, the operator's proxy variables, and the Secret values of the options that decide where the probes go. A missing value is refused with an error that names it.
 
 * Services: the main Service (`<name>-service`) and the headless discovery Service (`<name>-discovery`), with the custom labels and annotations from the spec.
-* StatefulSet: the three probes use `/health/started`, `/health/ready` and `/health/live` on the management port (9000 by default). `/health/startup` answers 404 on 26.8.4, so it is not used. The startup probe allows 600 failures, one per second, before the container restarts. Also TLS secret mounts, truststore mounts and Kubernetes CA handling.
-* `unsupported.podTemplate`: as in the official operator, the first container of the user's pod template is edited and its name and image are forced to Keycloak's. Labels and annotations are kept. The result never has a second container, and the user cannot replace the Keycloak image. A strategic merge does neither.
-* Ingress: TLS passthrough, edge and re-encrypt annotations.
-* NetworkPolicy: protects the JGroups discovery port.
+* StatefulSet: the three probes use `/health/started`, `/health/ready` and `/health/live` on the management port, 9000. As in the official operator, `additionalOptions` can move them to the HTTP or HTTPS port (`legacy-observability-interface`, `http-management-health-enabled`), change their scheme (`http-management-scheme`) and prefix their path (`http-management-relative-path`, `http-relative-path`). `/health/startup` answers 404 on 26.8.4, so it is not used. The startup probe allows 600 failures, one per second, before the container restarts. Also TLS secret mounts, truststore mounts and the cache file mount. The service account token is always mounted, so that the server finds the Kubernetes CA.
+* Besides the options, the server gets `POD_IP`, two node name variables, the proxy variables and the telemetry service name and resource attributes. The container starts with a JGroups bind address from `POD_IP`, and with `--optimized` for a custom image or `startOptimized`.
+* `unsupported.podTemplate`: as in the official operator, the first container of the user's pod template is edited and its name and image are forced to Keycloak's. Labels and annotations are kept. The template's other containers are kept, as the official operator keeps them, and the user cannot replace the Keycloak image. A strategic merge by container name guarantees neither the name nor the image.
+* Ingress: TLS passthrough annotations when the server has TLS, edge annotations when it does not. Re-encryption is asked for with the user's own annotations.
+* NetworkPolicy: limits the JGroups ports to the server's own pods, and opens the HTTP, HTTPS and management ports to the listed sources, or to all. The management port is opened only when health checks or metrics are served on it.
 * The admin Secret is not a builder (step 3). The import Job is not a builder (step 5).
 * Property tests: the same input gives the same objects, and map order does not change the output, so no rollout happens without a real change.
 * Check against recorded official output (section 5) for the resources of this step: the StatefulSet, both Services, Ingress and NetworkPolicy, with the ignored values listed in section 5.
@@ -170,7 +171,7 @@ Properties by step:
 
 The check is a recorded comparison, not a proof.
 
-* The official operator is not published to Maven Central (the lookup returns 404). Its output is recorded from its source at the 26.8.4 release. Its own tests need Quarkus and a mocked context.
+* The official operator is not published to Maven Central (the lookup returns 404). Its output is recorded from its source at the 26.8.4 release, by calling its builders with a mocked context (`internal/builders/testdata/official`).
 * The recorded output covers about 12 resources. It is produced for a fixed set of `Keycloak` objects that use the supported fields of section 2. The resources include the StatefulSet, both Services, Ingress and NetworkPolicy.
 * These values are ignored in the comparison, because they cannot match between two runs:
   * the admin password, which is random;

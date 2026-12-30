@@ -1,0 +1,14 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: mainport
+  namespace: identity
+spec:
+  http:
+    httpEnabled: true
+    httpPort: 8280
+  additionalOptions:
+    - name: http-management-health-enabled
+      value: "false"
+    - name: telemetry-resource-attributes
+      value: deployment.environment=test,k8s.namespace.name=kept,noise

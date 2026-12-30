@@ -1,0 +1,17 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: template.only
+  namespace: identity
+spec:
+  unsupported:
+    podTemplate:
+      metadata:
+        annotations:
+          example.com/owner: identity
+      spec:
+        imagePullSecrets:
+          - name: from-template
+  additionalOptions:
+    - name: tracing-resource-attributes
+      value: deployment.environment=test
