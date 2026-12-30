@@ -1,0 +1,66 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: templated
+  namespace: identity
+spec:
+  imagePullSecrets:
+    - name: from-spec
+  startOptimized: false
+  unsupported:
+    podTemplate:
+      metadata:
+        labels:
+          team: identity
+          app: overridden
+        annotations:
+          example.com/sidecar: "true"
+      spec:
+        automountServiceAccountToken: false
+        serviceAccountName: keycloak
+        restartPolicy: Always
+        terminationGracePeriodSeconds: 90
+        dnsPolicy: Default
+        imagePullSecrets:
+          - name: from-template
+        topologySpreadConstraints:
+          - maxSkew: 2
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: DoNotSchedule
+        volumes:
+          - name: themes
+            emptyDir: {}
+        initContainers:
+          - name: fetch-themes
+            image: busybox:1
+        containers:
+          - name: renamed
+            image: example.com/not-keycloak:1
+            imagePullPolicy: IfNotPresent
+            args:
+              - start-dev
+            env:
+              - name: KC_DB
+                value: dev-file
+              - name: JAVA_OPTS_APPEND
+                value: -Dexample=true
+            ports:
+              - name: debug
+                containerPort: 8787
+            volumeMounts:
+              - name: themes
+                mountPath: /opt/keycloak/themes/custom
+            resources:
+              limits:
+                memory: 4Gi
+            readinessProbe:
+              httpGet:
+                path: /custom
+                port: 1234
+          - name: log-shipper
+            image: busybox:1
+            env:
+              - name: KC_DB
+                value: untouched
+  db:
+    vendor: postgres

@@ -1,0 +1,23 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: reencrypt
+  namespace: identity
+spec:
+  http:
+    tlsSecret: server-tls
+    httpEnabled: true
+    httpsPort: 9443
+    serviceHttpsPort: 443
+  hostname:
+    hostname: https://sso.example.com:443/auth
+    admin: https://admin.example.com
+  ingress:
+    className: openshift-default
+    tlsSecret: ingress-tls
+    labels:
+      team: identity
+      app: overridden
+    annotations:
+      route.openshift.io/termination: reencrypt
+      example.com/owner: identity

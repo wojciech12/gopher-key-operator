@@ -1,0 +1,15 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: legacy
+  namespace: identity
+spec:
+  startOptimized: true
+  http:
+    tlsSecret: server-tls
+    httpsPort: 9443
+  additionalOptions:
+    - name: legacy-observability-interface
+      value: "true"
+    - name: http-relative-path
+      value: /auth

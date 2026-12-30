@@ -1,0 +1,23 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: custom
+  namespace: identity
+spec:
+  instances: 0
+  image: registry.example.com/keycloak:custom
+  imagePullSecrets:
+    - name: registry-credentials
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+  transaction:
+    xaEnabled: false
+  bootstrapAdmin:
+    user:
+      secret: admin-user
+    service:
+      secret: admin-client

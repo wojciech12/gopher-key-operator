@@ -1,0 +1,248 @@
+---
+apiVersion: "apps/v1"
+kind: "StatefulSet"
+metadata:
+  annotations:
+    operator.keycloak.org/migrating: "false"
+    operator.keycloak.org/update-hash: "fddd35e16a4c4ba30191bfb52a8a4de3399524342d5c78c4d5178f3617a01599"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "mainport"
+  name: "mainport"
+  namespace: "identity"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "mainport"
+  serviceName: "mainport-discovery"
+  template:
+    metadata:
+      labels:
+        app: "keycloak"
+        app.kubernetes.io/managed-by: "keycloak-operator"
+        app.kubernetes.io/instance: "mainport"
+        app.kubernetes.io/component: "server"
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - args:
+        - "-Djgroups.bind.address=$(POD_IP)"
+        - "--verbose"
+        - "start"
+        env:
+        - name: "KC_HTTP_ENABLED"
+          value: "true"
+        - name: "KC_HTTP_PORT"
+          value: "8280"
+        - name: "KC_HTTPS_PORT"
+          value: "8443"
+        - name: "KC_BOOTSTRAP_ADMIN_USERNAME"
+          valueFrom:
+            secretKeyRef:
+              key: "username"
+              name: "mainport-initial-admin"
+        - name: "KC_BOOTSTRAP_ADMIN_PASSWORD"
+          valueFrom:
+            secretKeyRef:
+              key: "password"
+              name: "mainport-initial-admin"
+        - name: "KC_HEALTH_ENABLED"
+          value: "true"
+        - name: "KC_CACHE"
+          value: "ispn"
+        - name: "KC_HTTP_MANAGEMENT_HEALTH_ENABLED"
+          value: "false"
+        - name: "KCKEY_HTTP_MANAGEMENT_HEALTH_ENABLED"
+          value: "http-management-health-enabled"
+        - name: "KC_TELEMETRY_RESOURCE_ATTRIBUTES"
+          value: "k8s.namespace.name=kept,deployment.environment=test"
+        - name: "KCKEY_TELEMETRY_RESOURCE_ATTRIBUTES"
+          value: "telemetry-resource-attributes"
+        - name: "HTTP_PROXY"
+          value: "http://proxy.example.com:3128"
+        - name: "HTTPS_PROXY"
+          value: "http://proxy.example.com:3129"
+        - name: "NO_PROXY"
+          value: ".cluster.local,.svc"
+        - name: "POD_IP"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "status.podIP"
+        - name: "KC_SPI_CACHE_EMBEDDED_DEFAULT_MACHINE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "spec.nodeName"
+        - name: "KC_CACHE_EMBEDDED_NODE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "metadata.name"
+        - name: "KC_TELEMETRY_SERVICE_NAME"
+          value: "mainport"
+        image: "quay.io/keycloak/keycloak:26.8.4"
+        imagePullPolicy: "Always"
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: "/health/live"
+            port: 8280
+            scheme: "HTTP"
+          periodSeconds: 10
+        name: "keycloak"
+        ports:
+        - containerPort: 8443
+          name: "https"
+          protocol: "TCP"
+        - containerPort: 8080
+          name: "http"
+          protocol: "TCP"
+        - containerPort: 9000
+          name: "management"
+          protocol: "TCP"
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: "/health/ready"
+            port: 8280
+            scheme: "HTTP"
+          periodSeconds: 10
+        resources:
+          limits:
+            memory: "2Gi"
+          requests:
+            memory: "1700Mi"
+        startupProbe:
+          failureThreshold: 600
+          httpGet:
+            path: "/health/started"
+            port: 8280
+            scheme: "HTTP"
+          periodSeconds: 1
+      dnsPolicy: "ClusterFirst"
+      restartPolicy: "Always"
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app: "keycloak"
+            app.kubernetes.io/managed-by: "keycloak-operator"
+            app.kubernetes.io/instance: "mainport"
+            app.kubernetes.io/component: "server"
+        maxSkew: 1
+        topologyKey: "topology.kubernetes.io/zone"
+        whenUnsatisfiable: "ScheduleAnyway"
+      - labelSelector:
+          matchLabels:
+            app: "keycloak"
+            app.kubernetes.io/managed-by: "keycloak-operator"
+            app.kubernetes.io/instance: "mainport"
+            app.kubernetes.io/component: "server"
+        maxSkew: 1
+        topologyKey: "kubernetes.io/hostname"
+        whenUnsatisfiable: "ScheduleAnyway"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "mainport"
+  name: "mainport-service"
+  namespace: "identity"
+spec:
+  ports:
+  - name: "http"
+    port: 8280
+    protocol: "TCP"
+    targetPort: 8280
+  - name: "management"
+    port: 9000
+    protocol: "TCP"
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "mainport"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "mainport"
+  name: "mainport-discovery"
+  namespace: "identity"
+spec:
+  clusterIP: "None"
+  ports:
+  - name: "tcp"
+    port: 7800
+    protocol: "TCP"
+  publishNotReadyAddresses: true
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "mainport"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "Ingress"
+metadata:
+  annotations:
+    route.openshift.io/termination: "edge"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "mainport"
+  name: "mainport-ingress"
+  namespace: "identity"
+spec:
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: "mainport-service"
+            port:
+              name: "http"
+        pathType: "ImplementationSpecific"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "NetworkPolicy"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "mainport"
+  name: "mainport-network-policy"
+  namespace: "identity"
+spec:
+  ingress:
+  - ports:
+    - port: 8280
+      protocol: "TCP"
+  - from:
+    - podSelector:
+        matchLabels:
+          app: "keycloak"
+          app.kubernetes.io/managed-by: "keycloak-operator"
+          app.kubernetes.io/instance: "mainport"
+    ports:
+    - port: 7800
+      protocol: "TCP"
+    - port: 57800
+      protocol: "TCP"
+  podSelector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "mainport"
+  policyTypes:
+  - "Ingress"

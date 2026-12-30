@@ -1,0 +1,273 @@
+---
+apiVersion: "apps/v1"
+kind: "StatefulSet"
+metadata:
+  annotations:
+    operator.keycloak.org/migrating: "false"
+    operator.keycloak.org/update-hash: "b27304aacff7541d6ea32537910ee0ab0893a6162c951718c1774c3094f80f00"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "peers"
+  name: "peers"
+  namespace: "identity"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "peers"
+  serviceName: "peers-discovery"
+  template:
+    metadata:
+      labels:
+        app: "keycloak"
+        app.kubernetes.io/managed-by: "keycloak-operator"
+        app.kubernetes.io/instance: "peers"
+        app.kubernetes.io/component: "server"
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - args:
+        - "-Djgroups.bind.address=$(POD_IP)"
+        - "--verbose"
+        - "start"
+        env:
+        - name: "KC_FEATURES"
+          value: "multi-site"
+        - name: "KC_FEATURES_DISABLED"
+          value: "device-flow"
+        - name: "KC_HTTP_ENABLED"
+          value: "true"
+        - name: "KC_HTTP_PORT"
+          value: "8080"
+        - name: "KC_HTTPS_PORT"
+          value: "8443"
+        - name: "KC_HTTPS_CERTIFICATE_FILE"
+          value: "/mnt/certificates/tls.crt"
+        - name: "KC_HTTPS_CERTIFICATE_KEY_FILE"
+          value: "/mnt/certificates/tls.key"
+        - name: "KC_BOOTSTRAP_ADMIN_USERNAME"
+          valueFrom:
+            secretKeyRef:
+              key: "username"
+              name: "peers-initial-admin"
+        - name: "KC_BOOTSTRAP_ADMIN_PASSWORD"
+          valueFrom:
+            secretKeyRef:
+              key: "password"
+              name: "peers-initial-admin"
+        - name: "KC_HEALTH_ENABLED"
+          value: "true"
+        - name: "KC_CACHE"
+          value: "ispn"
+        - name: "HTTP_PROXY"
+          value: "http://proxy.example.com:3128"
+        - name: "HTTPS_PROXY"
+          value: "http://proxy.example.com:3129"
+        - name: "NO_PROXY"
+          value: ".cluster.local,.svc"
+        - name: "POD_IP"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "status.podIP"
+        - name: "KC_SPI_CACHE_EMBEDDED_DEFAULT_MACHINE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "spec.nodeName"
+        - name: "KC_CACHE_EMBEDDED_NODE_NAME"
+          valueFrom:
+            fieldRef:
+              apiVersion: "v1"
+              fieldPath: "metadata.name"
+        - name: "KC_TELEMETRY_SERVICE_NAME"
+          value: "peers"
+        - name: "KC_TELEMETRY_RESOURCE_ATTRIBUTES"
+          value: "k8s.namespace.name=identity"
+        image: "quay.io/keycloak/keycloak:26.8.4"
+        imagePullPolicy: "Always"
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: "/health/live"
+            port: 9000
+            scheme: "HTTPS"
+          periodSeconds: 10
+        name: "keycloak"
+        ports:
+        - containerPort: 8443
+          name: "https"
+          protocol: "TCP"
+        - containerPort: 8080
+          name: "http"
+          protocol: "TCP"
+        - containerPort: 9000
+          name: "management"
+          protocol: "TCP"
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: "/health/ready"
+            port: 9000
+            scheme: "HTTPS"
+          periodSeconds: 10
+        resources:
+          limits:
+            memory: "2Gi"
+          requests:
+            memory: "1700Mi"
+        startupProbe:
+          failureThreshold: 600
+          httpGet:
+            path: "/health/started"
+            port: 9000
+            scheme: "HTTPS"
+          periodSeconds: 1
+        volumeMounts:
+        - mountPath: "/mnt/certificates"
+          name: "keycloak-tls-certificates"
+      dnsPolicy: "ClusterFirst"
+      restartPolicy: "Always"
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app: "keycloak"
+            app.kubernetes.io/managed-by: "keycloak-operator"
+            app.kubernetes.io/instance: "peers"
+            app.kubernetes.io/component: "server"
+        maxSkew: 1
+        topologyKey: "topology.kubernetes.io/zone"
+        whenUnsatisfiable: "ScheduleAnyway"
+      - labelSelector:
+          matchLabels:
+            app: "keycloak"
+            app.kubernetes.io/managed-by: "keycloak-operator"
+            app.kubernetes.io/instance: "peers"
+            app.kubernetes.io/component: "server"
+        maxSkew: 1
+        topologyKey: "kubernetes.io/hostname"
+        whenUnsatisfiable: "ScheduleAnyway"
+      volumes:
+      - name: "keycloak-tls-certificates"
+        secret:
+          optional: false
+          secretName: "server-tls"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "peers"
+  name: "peers-service"
+  namespace: "identity"
+spec:
+  ports:
+  - name: "http"
+    port: 8080
+    protocol: "TCP"
+    targetPort: 8080
+  - name: "https"
+    port: 8443
+    protocol: "TCP"
+    targetPort: 8443
+  - name: "management"
+    port: 9000
+    protocol: "TCP"
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "peers"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "peers"
+  name: "peers-discovery"
+  namespace: "identity"
+spec:
+  clusterIP: "None"
+  ports:
+  - name: "tcp"
+    port: 7800
+    protocol: "TCP"
+  publishNotReadyAddresses: true
+  selector:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "peers"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "Ingress"
+metadata:
+  annotations:
+    route.openshift.io/termination: "passthrough"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "peers"
+  name: "peers-ingress"
+  namespace: "identity"
+spec:
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: "peers-service"
+            port:
+              name: "https"
+        pathType: "ImplementationSpecific"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "NetworkPolicy"
+metadata:
+  labels:
+    app: "keycloak"
+    app.kubernetes.io/managed-by: "keycloak-operator"
+    app.kubernetes.io/instance: "peers"
+  name: "peers-network-policy"
+  namespace: "identity"
+spec:
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: "ingress"
+    ports:
+    - port: 8080
+      protocol: "TCP"
+  - from:
+    - podSelector:
+        matchLabels:
+          role: "proxy"
+    - ipBlock:
+        cidr: "10.0.0.0/8"
+        except:
+        - "10.1.0.0/16"
+    ports:
+    - port: 8443
+      protocol: "TCP"
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: "monitoring"
+    ports:
+    - port: 9000
+      protocol: "TCP"
+  podSelector:
+    matchLabels:
+      app: "keycloak"
+      app.kubernetes.io/managed-by: "keycloak-operator"
+      app.kubernetes.io/instance: "peers"
+  policyTypes:
+  - "Ingress"

@@ -1,0 +1,24 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: mounts
+  namespace: identity
+spec:
+  http:
+    tlsSecret: server-tls
+  truststores:
+    a-corporate:
+      secret:
+        name: corporate-ca
+    b-partner:
+      configMap:
+        name: partner-ca
+        optional: true
+    c-legacy:
+      secret:
+        name: legacy-ca
+        optional: false
+  cache:
+    configMapFile:
+      name: cache-config
+      key: cache-ispn.xml

@@ -1,0 +1,18 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: plain
+  namespace: identity
+spec:
+  http:
+    httpEnabled: true
+    httpPort: 8180
+    serviceHttpPort: 80
+    serviceName: login
+    labels:
+      team: identity
+      app: overridden
+    annotations:
+      example.com/scrape: "true"
+  hostname:
+    hostname: http://plain.example.com:8180/auth
