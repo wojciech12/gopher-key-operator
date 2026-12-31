@@ -35,6 +35,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
@@ -308,7 +309,9 @@ func (c *cluster) desired(objects map[string]client.Object) map[string]any {
 		c.must(json.Unmarshal(b, &all))
 		meta := all["metadata"].(map[string]any)
 		annotations, _ := meta["annotations"].(map[string]any)
-		delete(annotations, updateHashAnnotation)
+		for _, key := range []string{recreateUpdateAnnotation, updateReasonAnnotation} {
+			delete(annotations, key)
+		}
 		spec := all["spec"].(map[string]any)
 		// An address the API server picks.
 		delete(spec, "clusterIP")
@@ -457,7 +460,8 @@ func TestPropertySecretRotation(t *testing.T) {
 
 // Property 4: while the pause annotation is "true", spec changes leave the
 // children unchanged. After unpausing, the operator settles on the desired
-// state: the one a first pass over the final spec creates.
+// state: the one a first pass over the final spec creates. An image change
+// takes at least two passes, one to stop and one to start.
 func TestPropertyPause(t *testing.T) {
 	t.Parallel()
 	namespace := testNamespace(t)
@@ -510,19 +514,55 @@ func TestPropertyPause(t *testing.T) {
 		if before[adminChild] != "" && versions(settled)[adminChild] != before[adminChild] {
 			ht.Fatal("the admin Secret changed")
 		}
-		// A changed image is not rolled out until plan step 4, so the running one
-		// and its command line stay, and the status says so.
 		image := DefaultKeycloakImage
 		if c.kc.Spec.Image != nil {
 			image = *c.kc.Spec.Image
 		}
-		held := image != running.Image
-		server := &settled["statefulset"].(*appsv1.StatefulSet).Spec.Template.Spec.Containers[0]
-		if held && (server.Image != running.Image || !slices.Equal(server.Args, running.Args)) {
-			ht.Fatalf("the image %s was rolled out over %s", server.Image, running.Image)
+		if image != running.Image {
+			stopping := settled["statefulset"].(*appsv1.StatefulSet)
+			server := stopping.Spec.Template.Spec.Containers[0]
+			if *stopping.Spec.Replicas != 0 || server.Image != running.Image || !slices.Equal(server.Args, running.Args) {
+				ht.Fatalf("the first pass asks for %d replicas of %s, over %s", *stopping.Spec.Replicas, server.Image, running.Image)
+			}
+			// Old pods are still there: the next pass holds.
+			c.report(hegel.Draw(ht, hegel.Integers[int32](1, 3)), "a")
+			c.reconcile()
+			waiting := c.children()["statefulset"].(*appsv1.StatefulSet)
+			if *waiting.Spec.Replicas != 0 || waiting.Spec.Template.Spec.Containers[0].Image != running.Image {
+				ht.Fatal("did not wait for the old pods")
+			}
+			c.report(0, "a")
+			c.reconcile()
+			settled = c.children()
 		}
-		if held != isTrue(c.kc.Status.Conditions, v2beta1.ConditionHasErrors) {
-			ht.Fatalf("image held back: %t, status %v", held, c.kc.Status.Conditions)
+		if got := settled["statefulset"].(*appsv1.StatefulSet).Spec.Template.Spec.Containers[0].Image; got != image {
+			ht.Fatalf("image %s, asked for %s", got, image)
+		}
+		hashed := func(s v2beta1.KeycloakSpec) string {
+			h, err := updateHash(&v2beta1.Keycloak{Spec: s})
+			c.must(err)
+			return h
+		}
+		wantStatus, wantReason := metav1.ConditionUnknown, ""
+		if image != running.Image {
+			wantStatus, wantReason = metav1.ConditionTrue, "Image changed "+running.Image+" -> "+image
+		} else if hashed(c.kc.Spec) != hashed(spec) {
+			wantStatus, wantReason = metav1.ConditionFalse, "Image unchanged."
+		}
+		for _, cond := range c.kc.Status.Conditions {
+			if cond.Type != v2beta1.ConditionRecreateUpdateUsed {
+				continue
+			}
+			reason := ""
+			if cond.Message != nil {
+				reason = *cond.Message
+			}
+			if cond.Status != wantStatus || reason != wantReason {
+				ht.Fatalf("RecreateUpdateUsed %s %q, want %s %q", cond.Status, reason, wantStatus, wantReason)
+			}
+		}
+		if isTrue(c.kc.Status.Conditions, v2beta1.ConditionHasErrors) {
+			ht.Fatalf("status %v", c.kc.Status.Conditions)
 		}
 
 		for id, o := range settled {
@@ -531,10 +571,6 @@ func TestPropertyPause(t *testing.T) {
 			}
 		}
 		c.reconcile()
-		if held {
-			fresh := c.children()["statefulset"].(*appsv1.StatefulSet).Spec.Template.Spec.Containers[0]
-			server.Image, server.Args = fresh.Image, fresh.Args
-		}
 		if diff := cmp.Diff(c.desired(c.children()), c.desired(settled)); diff != "" {
 			ht.Fatalf("not what the final spec creates (-fresh +unpaused):\n%s", diff)
 		}

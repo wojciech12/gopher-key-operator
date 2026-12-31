@@ -118,9 +118,6 @@ type observation struct {
 	statefulSet       *appsv1.StatefulSet
 	missingSecrets    []string
 	missingConfigMaps []string
-	// heldImage is the image the Keycloak asks for and the StatefulSet was not
-	// given, or "".
-	heldImage string
 }
 
 func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (observation, error) {
@@ -153,6 +150,7 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		return seen, err
 	}
 	desired.Annotations[updateHashAnnotation] = hash
+	desired.Annotations[imageAnnotation] = desired.Spec.Template.Spec.Containers[0].Image
 
 	live := &appsv1.StatefulSet{}
 	err = r.Get(ctx, client.ObjectKeyFromObject(desired), live)
@@ -160,7 +158,7 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		return seen, err
 	}
 	if err == nil {
-		seen.heldImage = holdImage(desired, live)
+		planUpdate(desired, live)
 	}
 
 	applied, err := r.serverSideApply(ctx, kc, desired)
@@ -191,24 +189,6 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		err = r.deleteOwned(ctx, kc, builders.NetworkPolicyName(kc), &networkingv1.NetworkPolicy{})
 	}
 	return seen, err
-}
-
-// holdImage keeps the running image, and the command line that goes with it, in
-// a StatefulSet that would change them: --optimized only suits the image it was
-// chosen for. It returns the image held back, or "".
-func holdImage(desired, live *appsv1.StatefulSet) string {
-	server := &desired.Spec.Template.Spec.Containers[0]
-	for _, running := range live.Spec.Template.Spec.Containers {
-		if running.Name == server.Name && running.Image != server.Image {
-			held := server.Image
-			server.Image, server.Args = running.Image, running.Args
-			if hash, ok := live.Annotations[updateHashAnnotation]; ok {
-				desired.Annotations[updateHashAnnotation] = hash
-			}
-			return held
-		}
-	}
-	return ""
 }
 
 // ensureAdminSecret creates the admin Secret when it is missing and no other is

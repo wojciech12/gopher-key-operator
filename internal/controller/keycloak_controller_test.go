@@ -240,25 +240,82 @@ var _ = Describe("Keycloak Controller", func() {
 		Expect(kc.ResourceVersion).To(Equal(written))
 	})
 
-	// Plan step 4: until then a changed image is not rolled out.
-	It("keeps the running image and says the change was not applied", func() {
+	// play reports what the StatefulSet controller would: envtest runs none.
+	play := func(sts *appsv1.StatefulSet, observed int64, pods, ready int32) {
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: observed, Replicas: pods, ReadyReplicas: ready}
+		Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+	}
+
+	// Plan step 4: an image change stops all old pods before the first new pod
+	// starts, and the RecreateUpdateUsed condition shows that this path ran.
+	It("stops every old pod before it sets the new image", func() {
 		pass()
-		running := &appsv1.StatefulSet{}
-		Expect(get("keycloak-sample", running)).To(Succeed())
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		old := sts.Spec.Template.Spec.Containers[0]
+		play(sts, sts.Generation, 1, 1)
 
 		update(func() {
 			kc.Spec.Image = new("registry.example.com/keycloak:custom")
 			kc.Spec.Instances = new(int32(3))
 		})
+		holding := func() {
+			pass()
+			ExpectWithOffset(1, get("keycloak-sample", sts)).To(Succeed())
+			server := sts.Spec.Template.Spec.Containers[0]
+			ExpectWithOffset(1, *sts.Spec.Replicas).To(BeZero())
+			ExpectWithOffset(1, server.Image).To(Equal(old.Image))
+			ExpectWithOffset(1, server.Args).To(Equal(old.Args))
+		}
+		holding()
+		Expect(condition("Ready").Status).To(Equal(metav1.ConditionFalse))
+		Expect(*condition("Ready").Message).To(ContainSubstring("Performing Keycloak update, scaling down the deployment"))
+		Expect(condition("RecreateUpdateUsed").Status).To(Equal(metav1.ConditionTrue))
+
+		// The StatefulSet controller has not seen the scale to zero yet: the
+		// pods it reports, none, say nothing.
+		play(sts, sts.Generation-1, 0, 0)
+		holding()
+		// The old pod is terminating. A restarted operator knows no more than
+		// the objects say.
+		play(sts, sts.Generation, 1, 0)
+		r = newReconciler()
+		holding()
+
+		play(sts, sts.Generation, 0, 0)
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		server := sts.Spec.Template.Spec.Containers[0]
+		Expect(*sts.Spec.Replicas).To(Equal(int32(3)))
+		Expect(server.Image).To(Equal("registry.example.com/keycloak:custom"))
+		Expect(server.Args).To(ContainElement("--optimized"))
+		Expect(sts.Annotations).To(HaveKeyWithValue("operator.keycloak.org/migrating", "false"))
+		Expect(condition("RecreateUpdateUsed").Status).To(Equal(metav1.ConditionTrue))
+		Expect(*condition("RecreateUpdateUsed").Message).To(Equal(
+			"Image changed " + old.Image + " -> registry.example.com/keycloak:custom"))
+
+		// Another change of the server rolls, as before.
+		update(func() { kc.Spec.Hostname.Hostname = new("other.example.com") })
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(Equal(int32(3)))
+		Expect(condition("RecreateUpdateUsed").Status).To(Equal(metav1.ConditionFalse))
+		Expect(*condition("RecreateUpdateUsed").Message).To(Equal("Image unchanged."))
+	})
+
+	// Plan step 4: only an image change stops the pods. A registry mirror's
+	// admission webhook rewrites the image of what it lets through.
+	It("does not stop the pods over an image rewritten on admission", func() {
 		pass()
 		sts := &appsv1.StatefulSet{}
 		Expect(get("keycloak-sample", sts)).To(Succeed())
-		server := sts.Spec.Template.Spec.Containers[0]
-		Expect(server.Image).To(Equal(DefaultKeycloakImage))
-		Expect(server.Args).To(Equal(running.Spec.Template.Spec.Containers[0].Args))
-		Expect(*sts.Spec.Replicas).To(Equal(int32(3)))
-		Expect(condition("HasErrors").Status).To(Equal(metav1.ConditionTrue))
-		Expect(*condition("HasErrors").Message).To(HavePrefix(
-			"The change of image to registry.example.com/keycloak:custom was not applied"))
+		sts.Spec.Template.Spec.Containers[0].Image = "mirror.example.com/keycloak/keycloak:26.8.4"
+		Expect(k8sClient.Update(ctx, sts)).To(Succeed())
+		play(sts, sts.Generation, 1, 1)
+
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(Equal(int32(1)))
 	})
 })
