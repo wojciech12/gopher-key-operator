@@ -30,6 +30,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"hegel.dev/go/hegel"
@@ -42,6 +43,8 @@ import (
 )
 
 var drawnClients atomic.Int64
+
+const secretUnreadable = "unreadable"
 
 // What the fake does with a PUT or a DELETE.
 const (
@@ -217,12 +220,25 @@ func (m *clientMachine) wanted() map[string]any {
 		"auth": map[string]any{methodField: secretMethod, secretKey: m.secret}}
 }
 
+// sent counts the requests of that method, also those the server refused.
+func (m *clientMachine) sent(method string) (n int) {
+	m.rig.fake.do(func() {
+		for _, call := range m.rig.fake.calls {
+			if strings.HasPrefix(call, method+" ") && strings.HasSuffix(call, "/"+m.name) {
+				n++
+			}
+		}
+	})
+	return n
+}
+
 // prediction is what the plan says a pass does: the client afterwards, whether
-// the resource shows an error, and the writes the server takes.
+// the resource shows an error, the writes sent and when the next pass comes.
 type prediction struct {
 	want          map[string]any
 	problem       bool
 	puts, deletes int
+	again         time.Duration
 }
 
 func (m *clientMachine) on() bool { return m.feature == "v2" || m.feature == previewFeature }
@@ -234,14 +250,16 @@ func (m *clientMachine) deletion(before map[string]any) prediction {
 	case !m.on():
 		m.owned, m.gone = false, true
 		return out
-	case !m.ready || m.writes == serverRefuses || m.writes == serverSilent:
+	case !m.ready:
+		out.problem = true
+		return out
+	}
+	out.deletes = 1
+	if m.writes == serverRefuses || m.writes == serverSilent {
 		out.problem = true
 		return out
 	}
 	out.want = nil
-	if before != nil {
-		out.deletes = 1
-	}
 	if m.writes == answerLost {
 		out.problem = true
 	} else {
@@ -268,8 +286,9 @@ func (m *clientMachine) writing(before map[string]any) prediction {
 		} else {
 			m.owned = m.owned || !out.problem
 		}
+		out.puts = 1
 		if m.writes == serverDoes || m.writes == answerLost {
-			out.want, out.puts = m.wanted(), 1
+			out.want = m.wanted()
 		}
 		if m.writes == serverDoes {
 			m.pending, m.written = false, true
@@ -278,24 +297,37 @@ func (m *clientMachine) writing(before map[string]any) prediction {
 	return out
 }
 
+// RuleReconcileAgain makes passes common enough for a sequence to hold several.
+func (m *clientMachine) RuleReconcileAgain(ht hegel.TestCase) { m.RuleReconcile(ht) }
+
 // RuleReconcile runs a pass and compares the server with what the plan says.
 func (m *clientMachine) RuleReconcile(ht hegel.TestCase) {
 	ht.Assume(m.created && !m.gone)
 	m.fault()
 	before := m.rig.fake.client(m.name)
-	var puts, deletes int
-	m.rig.fake.do(func() { puts, deletes = m.rig.fake.puts, m.rig.fake.deletes })
+	puts, deletes := m.sent("PUT"), m.sent("DELETE")
 
 	step := m.writing
 	if m.deleted {
 		step = m.deletion
 	}
 	p := step(before)
+	// The plan: again after 60 s, after 10 s on an error, and no more once the
+	// resource is let go.
+	switch {
+	case p.problem:
+		p.again = 10 * time.Second
+	case !m.gone:
+		p.again = time.Minute
+	}
 
-	_, err := m.rig.reconcile(m.res)
+	result, err := m.rig.reconcile(m.res)
 	m.must(err)
 
-	m.rig.fake.do(func() { puts, deletes = m.rig.fake.puts-puts, m.rig.fake.deletes-deletes })
+	if result.RequeueAfter != p.again {
+		ht.Errorf("the next pass comes after %s, want %s", result.RequeueAfter, p.again)
+	}
+	puts, deletes = m.sent("PUT")-puts, m.sent("DELETE")-deletes
 	if puts != p.puts || deletes != p.deletes {
 		ht.Errorf("%d PUT and %d DELETE, want %d and %d", puts, deletes, p.puts, p.deletes)
 	}
@@ -342,7 +374,9 @@ func (m *clientMachine) RuleReconcile(ht hegel.TestCase) {
 // secret or a missing client; a client the resource does not own is written and
 // deleted only if it asks to take it over, and owned once that write succeeded;
 // the finalizer is there before the write that makes a client; nothing is written without the feature and a ready replica; a refused
-// or unanswered write or deletion is tried again.
+// or unanswered write or deletion is tried again. A refused write gives the
+// claim on a new client back; an unanswered one keeps it, as the client may
+// have been made.
 func TestPropertyClientSequences(t *testing.T) {
 	t.Parallel()
 	fake := newFakeKeycloak(nil)
@@ -436,7 +470,8 @@ func TestPropertyClientRepresentation(t *testing.T) {
 		refName := hegel.Draw(ht, hegel.SampledFrom([]string{appSecret, "another-secret"}))
 		refKey := hegel.Draw(ht, hegel.SampledFrom([]string{secretKey, "password"}))
 		optional := hegel.Draw(ht, hegel.Booleans())
-		found := hegel.Draw(ht, hegel.SampledFrom([]string{secretFound, "no Secret", "no label", "no key", secretNotText}))
+		found := hegel.Draw(ht, hegel.SampledFrom([]string{secretFound, "no Secret", "no label", "another kind", "no key",
+			secretUnreadable, secretNotText}))
 		auth, _ := drawn["auth"].(map[string]any)
 		_, referred := auth["secretRef"]
 		if referred {
@@ -462,6 +497,10 @@ func TestPropertyClientRepresentation(t *testing.T) {
 			store.name = ""
 		case "no label":
 			store.Secret.Labels = nil
+		case "another kind":
+			store.Secret.Labels[clientSecretKindLabel] = "KeycloakSAMLClient"
+		case secretUnreadable:
+			store.err = apierrors.NewServiceUnavailable("try later")
 		case "no key":
 			store.Secret.Data = nil
 		case secretNotText:
@@ -469,7 +508,8 @@ func TestPropertyClientRepresentation(t *testing.T) {
 		}
 
 		desired, err := oidcKind{}.desired(context.Background(), store, res)
-		if referred && (found == secretNotText || found != secretFound && !optional) {
+		// Only a Secret that is not there or lacks the key may be optional.
+		if referred && (found == secretNotText || found == secretUnreadable || found != secretFound && !optional) {
 			if err == nil {
 				ht.Fatalf("a secret that cannot be read (%s) gave %s", found, desired.body)
 			}
@@ -518,9 +558,13 @@ type secretReader struct {
 	client.Reader
 	name   string
 	Secret corev1.Secret
+	err    error
 }
 
 func (r secretReader) Get(_ context.Context, key client.ObjectKey, obj client.Object, _ ...client.GetOption) error {
+	if r.err != nil {
+		return r.err
+	}
 	if key.Name != r.name {
 		return apierrors.NewNotFound(corev1.Resource("secrets"), key.Name)
 	}
