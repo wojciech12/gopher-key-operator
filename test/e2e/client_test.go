@@ -492,11 +492,11 @@ func describeClients() {
 		It("shows no secret in a status, an event or the log", func() {
 			Expect(resources.String()).To(And(
 				ContainSubstring("type: HasErrors"), ContainSubstring("certificate required")))
-			shown := resources.String() + mustKubectl("get", "keycloak", "-o", "yaml") +
-				mustKubectl("get", "events", "-o", "yaml") +
-				mustKubectl("logs", "deployment/gopher-key-operator-controller-manager")
+			log := mustKubectl("logs", "deployment/gopher-key-operator-controller-manager")
 			// The log is there to be searched.
-			Expect(shown).To(ContainSubstring("web-app"))
+			Expect(log).To(ContainSubstring("web-app"))
+			shown := resources.String() + mustKubectl("get", "keycloak", "-o", "yaml") +
+				mustKubectl("get", "events", "-o", "yaml") + log
 			for _, secret := range []string{accountSecret, firstSecret, secondSecret, keyLine} {
 				Expect(shown).NotTo(ContainSubstring(secret))
 				Expect(shown).NotTo(ContainSubstring(base64.StdEncoding.EncodeToString([]byte(secret))))
