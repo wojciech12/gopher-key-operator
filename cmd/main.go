@@ -28,6 +28,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -85,7 +86,8 @@ func proxyEnv() map[string]string {
 // ones run, and be given the new image.
 func clientOptions() client.Options {
 	return client.Options{Cache: &client.CacheOptions{
-		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{}},
+		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{},
+			&batchv1.Job{}},
 	}}
 }
 
@@ -238,6 +240,13 @@ func main() {
 
 	if err := keycloakReconciler(mgr.GetClient(), mgr.GetScheme()).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloak")
+		os.Exit(1)
+	}
+	if err := (&controller.KeycloakRealmImportReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "keycloakrealmimport")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder

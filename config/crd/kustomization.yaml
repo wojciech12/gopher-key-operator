@@ -3,6 +3,7 @@
 # It should be run by config/default
 resources:
 - bases/k8s.keycloak.org_keycloaks.yaml
+- bases/k8s.keycloak.org_keycloakrealmimports.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:

@@ -33,6 +33,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"hegel.dev/go/hegel"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -850,11 +851,67 @@ type keycloakMachine struct {
 		instances int32
 		hostname  string
 		password  string
+		image     string
 	}
 	// hashes holds the pod template hash seen for each password.
 	hashes map[string]string
 	admin  string
 	frozen map[string]string
+
+	// The realm import: whether it was asked for, what the StatefulSet
+	// controller last reported and of which generation, and the Job once made.
+	imported   *v2beta1.KeycloakRealmImport
+	ready      int32
+	reportedAt int64
+	job        string
+}
+
+func (m *keycloakMachine) RuleImportRealm(ht hegel.TestCase) {
+	ht.Assume(m.imported == nil)
+	m.imported = newImport(m.c.kc.Namespace, m.c.kc.Name, `{"realm":"r"}`)
+	m.imported.Name = m.c.kc.Name + "-import"
+	m.c.must(k8sClient.Create(context.Background(), m.imported))
+}
+
+func (m *keycloakMachine) RuleReport(ht hegel.TestCase) {
+	ht.Assume(m.created)
+	sts := &appsv1.StatefulSet{}
+	// A paused Keycloak may not have one.
+	ht.Assume(k8sClient.Get(context.Background(), m.c.key(m.c.kc.Name), sts) == nil)
+	m.ready = hegel.Draw(ht, hegel.Integers[int32](0, 2))
+	m.reportedAt = sts.Generation
+	m.c.report(m.ready, "a")
+	// Writing the status is a new version, which is no change of the operator's.
+	m.frozen = versions(m.c.children())
+}
+
+// importRealm runs a pass of the import and compares its Job with the model: it
+// is created when the server first has a ready replica and is asked to run, and
+// never changes.
+func (m *keycloakMachine) importRealm(ht hegel.TestCase) {
+	if m.imported == nil {
+		return
+	}
+	m.c.must(reconcileImport(m.imported))
+	sts := &appsv1.StatefulSet{}
+	found := k8sClient.Get(context.Background(), m.c.key(m.c.kc.Name), sts) == nil
+	due := found && m.ready > 0 && m.reportedAt == sts.Generation && *sts.Spec.Replicas > 0 &&
+		// While paused the StatefulSet does not follow a new hostname or image.
+		m.hostname == m.seen.hostname && m.image == m.seen.image
+
+	job := &batchv1.Job{}
+	err := k8sClient.Get(context.Background(), m.c.key(m.imported.Name), job)
+	m.c.must(client.IgnoreNotFound(err))
+	switch {
+	case m.job != "" && job.ResourceVersion != m.job:
+		ht.Errorf("the import Job changed or is gone")
+	case m.job == "" && (err == nil) != due:
+		ht.Errorf("Job there: %v, due: %v", err == nil, due)
+	case m.job == "" && due && !slices.Contains(job.Spec.Template.Spec.Containers[0].Env,
+		corev1.EnvVar{Name: "KC_HOSTNAME", Value: m.seen.hostname}):
+		ht.Errorf("the Job does not have the server's hostname %s", m.seen.hostname)
+	}
+	m.job = job.ResourceVersion
 }
 
 func (m *keycloakMachine) RuleCreate(ht hegel.TestCase) {
@@ -905,6 +962,7 @@ func (m *keycloakMachine) RuleStopped(ht hegel.TestCase) {
 	// Its write would read as a change made while paused.
 	ht.Assume(made && !m.paused)
 	m.c.report(0, "a")
+	m.ready = 0
 }
 
 func (m *keycloakMachine) RuleFailingPass(ht hegel.TestCase) {
@@ -963,10 +1021,12 @@ func (m *keycloakMachine) stateBeforePass() (image string, stopped bool) {
 // model.
 func (m *keycloakMachine) InvariantModel(ht hegel.TestCase) {
 	if !m.created {
+		m.importRealm(ht)
 		return
 	}
 	image, stopped := m.stateBeforePass()
 	m.c.reconcile()
+	defer m.importRealm(ht)
 	children := m.c.children()
 	if m.paused {
 		if diff := cmp.Diff(m.frozen, versions(children), cmpopts.EquateEmpty()); diff != "" {
@@ -975,6 +1035,7 @@ func (m *keycloakMachine) InvariantModel(ht hegel.TestCase) {
 		return
 	}
 	m.seen.instances, m.seen.hostname, m.seen.password = m.instances, m.hostname, m.password
+	m.seen.image = m.image
 	m.frozen = versions(children)
 
 	sts := children["statefulset"].(*appsv1.StatefulSet)

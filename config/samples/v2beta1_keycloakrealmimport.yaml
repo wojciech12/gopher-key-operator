@@ -1,0 +1,32 @@
+# Imports a realm into keycloak-sample. The user's password comes from a Secret:
+#   kubectl create secret generic example-realm --from-literal=password=...
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: keycloakrealmimport-sample
+spec:
+  keycloakCRName: keycloak-sample
+  realm:
+    realm: example
+    enabled: true
+    clients:
+    - clientId: example-cli
+      publicClient: true
+      directAccessGrantsEnabled: true
+    users:
+    - username: jane
+      enabled: true
+      firstName: Jane
+      lastName: Doe
+      email: jane@example.com
+      credentials:
+      - type: password
+        value: ${USER_PASSWORD}
+  placeholders:
+    USER_PASSWORD:
+      secret:
+        name: example-realm
+        key: password
