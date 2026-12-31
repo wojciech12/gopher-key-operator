@@ -18,6 +18,7 @@ package controller
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -45,10 +46,35 @@ const (
 	cacheAnnotation = "operator.keycloak.org/cache-hash"
 )
 
+// mark puts on the pods what the StatefulSet records of them, so that they
+// still say it once the StatefulSet is gone.
+func mark(sts *appsv1.StatefulSet) {
+	annotations := maps.Clone(sts.Spec.Template.Annotations)
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	for _, key := range []string{imageAnnotation, cacheAnnotation} {
+		if value, ok := sts.Annotations[key]; ok {
+			annotations[key] = value
+		} else {
+			delete(annotations, key)
+		}
+	}
+	sts.Spec.Template.Annotations = annotations
+}
+
+// differs says whether the pod runs another image or other cache settings than
+// sts asks for, or does not say. Unknown cache settings are not compared.
+func differs(pod *corev1.Pod, sts *appsv1.StatefulSet) bool {
+	cache := sts.Annotations[cacheAnnotation]
+	return pod.Annotations[imageAnnotation] != sts.Annotations[imageAnnotation] ||
+		cache != "" && pod.Annotations[cacheAnnotation] != cache
+}
+
 // planUpdate changes desired into the next step from live towards it. While
 // live would run another image or other cache settings and still has pods, that
 // step is to scale to zero and keep the old image. podsLeft says whether any
-// pod of the Keycloak exists.
+// pod of the Keycloak differs from desired.
 func planUpdate(desired, live *appsv1.StatefulSet, podsLeft bool) {
 	server := &desired.Spec.Template.Spec.Containers[0]
 	at := slices.IndexFunc(live.Spec.Template.Spec.Containers, func(c corev1.Container) bool {

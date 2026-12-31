@@ -128,7 +128,7 @@ Exit: a `Keycloak` with Postgres and TLS in `kind` brings up ready pods, exposes
 * Until this step, a changed image is not rolled out. The StatefulSet keeps the old image, and `HasErrors` reports that the change was not applied.
 * `update` accepts only `RecreateOnImageChange`. The operator scales the StatefulSet to zero, waits until no old pod runs, then sets the new image and scales up. The `RecreateUpdateUsed` condition shows that this path ran. Other values are refused by the CRD.
 * A change of the cache settings stops all old pods first, like an image change: servers that differ in them may not find each other. The settings are the server container's `KC_CACHE` variables, whether they come from `cache`, `additionalOptions` or the pod template, and the volume that holds the cache file, with the content of the Secrets and ConfigMaps behind both. Settings in the container's arguments or in `JAVA_OPTS` variables are not covered. The annotation `operator.keycloak.org/cache-hash` records them. A StatefulSet without it is not stopped. While a required object or key behind them is missing, the settings are unknown and the annotation stays, so a deleted object does not stop every server.
-* No pod is started while old ones are left, also when the StatefulSet is gone or the `Keycloak` was deleted and made again.
+* No pod is started while a pod with another image or other cache settings is left, also when the StatefulSet is gone or the `Keycloak` was deleted and made again. Pods say both in the `image` and `cache-hash` annotations of their template. Pods that match keep running.
 * A pod that restarts after a Secret or ConfigMap changed, but before the operator read it, gets the new content. The operator cannot prevent this.
 * `Auto` is not supported. It would need an extra update Job, which the plan does not define.
 * Property 4 covers this path: after a pause, an image change needs at least two passes, one to stop and one to start. A stateful property plays user, operator and StatefulSet controller: no order of events runs pods of two images or cache settings together.
@@ -189,7 +189,7 @@ The check is a recorded comparison, not a proof.
 * These values are ignored in the comparison, because they cannot match between two runs:
   * the admin password, which is random;
   * the `update-hash` annotation, and the `watched-*-hash` annotations. Both hash text made by Java's serializer.
-* `podManagementPolicy` is ignored too: it is parallel here on purpose (step 2), and a test of its own checks it. The live comparison of section 6.2 must also ignore the `cache-hash` annotation, which the official operator does not write.
+* `podManagementPolicy` is ignored too: it is parallel here on purpose (step 2), and a test of its own checks it. The live comparison of section 6.2 must also ignore the `cache-hash` annotation, and the `image` and `cache-hash` annotations of the pod template, which the official operator does not write.
 * Wording: the check says that the output agrees with the official output on every value that is not ignored.
 
 ## 6. Later

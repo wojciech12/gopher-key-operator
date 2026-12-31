@@ -182,12 +182,14 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		return seen, listErr
 	}
 	seen.pods = pods.Items
+	others := slices.ContainsFunc(pods.Items, func(pod corev1.Pod) bool { return differs(&pod, desired) })
 	if err == nil {
-		planUpdate(desired, live, len(pods.Items) > 0)
-	} else if len(pods.Items) > 0 {
-		// Of a StatefulSet that is gone; they may run another image.
+		planUpdate(desired, live, others)
+	} else if others {
+		// Of a StatefulSet that is gone.
 		hold(desired)
 	}
+	mark(desired)
 
 	applied, err := r.serverSideApply(ctx, kc, desired)
 	if err != nil {

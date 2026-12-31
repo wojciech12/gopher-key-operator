@@ -342,6 +342,31 @@ var _ = Describe("Keycloak Controller", func() {
 		Expect(*condition("RecreateUpdateUsed").Message).To(Equal("Image unchanged."))
 	})
 
+	// Plan step 4: pods that outlive their StatefulSet keep serving, unless a
+	// new one would run beside them with another image.
+	It("stops pods without a StatefulSet only over another image", func() {
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		// envtest runs no StatefulSet controller, so the pod is made here, and no
+		// garbage collector, so deleting the StatefulSet leaves it.
+		pod := &corev1.Pod{Name: "keycloak-sample-0", Namespace: namespace,
+			Labels: sts.Spec.Template.Labels, Annotations: sts.Spec.Template.Annotations,
+			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "server", Image: imageOne}}}}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, sts)).To(Succeed())
+
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(Equal(int32(1)))
+
+		Expect(k8sClient.Delete(ctx, sts)).To(Succeed())
+		update(func() { kc.Spec.Image = new(imageTwo) })
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(BeZero())
+	})
+
 	// Plan step 4: a deleted object is no changed cache setting. Stopping every
 	// server over it would leave none running until it is back.
 	It("keeps the servers while an object behind the cache settings is missing", func() {

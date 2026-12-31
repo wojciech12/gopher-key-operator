@@ -1005,8 +1005,9 @@ func (m *mixMachine) RulePodStep(ht hegel.TestCase) {
 		m.made++
 		name := fmt.Sprintf("%s-%d", m.c.kc.Name, m.made)
 		m.c.must(k8sClient.Create(context.Background(), &corev1.Pod{
-			Name: name, Namespace: m.c.kc.Namespace, Labels: sts.Spec.Template.Labels, Finalizers: []string{terminating},
-			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "keycloak", Image: sts.Spec.Template.Spec.Containers[0].Image}}},
+			Name: name, Namespace: m.c.kc.Namespace, Labels: sts.Spec.Template.Labels, Annotations: sts.Spec.Template.Annotations,
+			Finalizers: []string{terminating},
+			Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "server", Image: sts.Spec.Template.Spec.Containers[0].Image}}},
 		}))
 		s := settings(m.seen, m.seenContent)
 		s.image, s.template = sts.Spec.Template.Spec.Containers[0].Image, template
