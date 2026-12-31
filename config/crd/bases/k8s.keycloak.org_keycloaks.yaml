@@ -284,6 +284,7 @@ spec:
                 type: object
               image:
                 description: Custom Keycloak image to be used.
+                pattern: ^\S+$
                 type: string
               imagePullSecrets:
                 description: Secrets used to pull the image from a private registry.

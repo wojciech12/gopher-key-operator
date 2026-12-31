@@ -26,6 +26,13 @@ jobs:
       - name: Build
         run: make build
 
+      # make build regenerates the CRD, the Role and the DeepCopy code.
+      - name: Check that the generated files are committed
+        run: |
+          git status --porcelain
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+
       - name: Running Tests
         run: |
           go mod tidy

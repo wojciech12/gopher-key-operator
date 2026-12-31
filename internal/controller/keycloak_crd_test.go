@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"strconv"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -98,6 +99,16 @@ instances: 1
 ingress: {}
 networkPolicy: {enabled: true}
 update: {strategy: RecreateOnImageChange}`)))
+	})
+
+	// The review of steps 0 to 4: such an image stopped the running server and
+	// then failed to start.
+	It("refuses an empty or padded image", func() {
+		for i, image := range []string{`""`, `" "`, `" keycloak:one"`, `"keycloak:one "`} {
+			_, err := create("bad-image-"+strconv.Itoa(i), `
+  image: `+image)
+			Expect(err).To(MatchError(ContainSubstring("spec.image")), image)
+		}
 	})
 
 	// Plan step 4: other update strategies are refused by the CRD.

@@ -133,6 +133,7 @@ func ignore(o objects) {
 			}
 		}
 		if sts, ok := object.(*appsv1.StatefulSet); ok {
+			sts.Spec.PodManagementPolicy = "" // Parallel here, on purpose
 			env := sts.Spec.Template.Spec.Containers[0].Env
 			for i := range env {
 				if env[i].Name == "KC_TELEMETRY_RESOURCE_ATTRIBUTES" || env[i].Name == "KC_TRACING_RESOURCE_ATTRIBUTES" {

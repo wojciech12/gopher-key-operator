@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -152,6 +153,43 @@ var _ = Describe("Keycloak Controller", func() {
 		update(func() { kc.Spec.Ingress = &v2beta1.IngressSpec{Enabled: new(false)} })
 		pass()
 		Expect(get("keycloak-sample-ingress", &networkingv1.Ingress{})).To(Succeed())
+	})
+
+	// The review of steps 0 to 4: a Service that someone else made is neither
+	// taken over nor, with the Keycloak, deleted.
+	It("leaves a Service that someone else made", func() {
+		theirs := &corev1.Service{Name: "theirs", Namespace: namespace,
+			Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 80}}}}
+		Expect(k8sClient.Create(ctx, theirs)).To(Succeed())
+		made := theirs.ResourceVersion
+		update(func() { kc.Spec.HTTP.ServiceName = new("theirs") })
+
+		_, err := reconcileKeycloak(r, kc)
+		Expect(err).To(MatchError("Service theirs exists and was not made by the operator"))
+		Expect(get("theirs", theirs)).To(Succeed())
+		Expect(theirs.ResourceVersion).To(Equal(made))
+	})
+
+	It("still updates its own Service when spec.http replaces the managed-by label", func() {
+		update(func() { kc.Spec.HTTP.Labels = map[string]string{"app.kubernetes.io/managed-by": "mine"} })
+		pass()
+		update(func() { kc.Spec.HTTP.Labels["app.kubernetes.io/managed-by"] = "ours" })
+		pass()
+		service := &corev1.Service{}
+		Expect(get("keycloak-sample-service", service)).To(Succeed())
+		Expect(service.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "ours"))
+	})
+
+	// The plan says a missing Secret is noticed within 60 seconds, after failed
+	// passes too.
+	It("never backs off a failing pass for longer than a finished one waits", func() {
+		limiter := retryLimiter()
+		var delay time.Duration
+		for range 40 {
+			delay = limiter.When(ctrl.Request{})
+			Expect(delay).To(BeNumerically("<=", rereadAfter))
+		}
+		Expect(delay).To(Equal(rereadAfter))
 	})
 
 	It("creates the admin Secret once and never changes it", func() {

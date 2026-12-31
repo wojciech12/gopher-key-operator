@@ -41,6 +41,7 @@ type KeycloakSpec struct {
 
 	// Custom Keycloak image to be used.
 	// +optional
+	// +kubebuilder:validation:Pattern=`^\S+$`
 	Image *string `json:"image,omitempty"`
 
 	// Forces the --optimized flag of the start command on or off. If not set,

@@ -27,8 +27,9 @@ import (
 	"github.com/wojciech12/gopher-key-operator/internal/builders"
 )
 
-// An image change stops every old pod before the first new one starts. How far
-// it got is read from the StatefulSet alone, so a restarted operator carries on.
+// A change of the image or the cache settings stops every old pod before the
+// first new one starts. How far it got is read from the StatefulSet and the
+// pods, so a restarted operator carries on.
 const (
 	// The names are the official operator's.
 	recreateUpdateAnnotation = "operator.keycloak.org/recreate-update"
@@ -38,12 +39,17 @@ const (
 	// container's own can differ: an admission webhook may rewrite it, and
 	// comparing with that would stop the pods on every pass.
 	imageAnnotation = "operator.keycloak.org/image"
+
+	// cacheAnnotation covers the cache settings. Servers that differ in them may
+	// not find each other, and then none of them reports ready.
+	cacheAnnotation = "operator.keycloak.org/cache-hash"
 )
 
 // planUpdate changes desired into the next step from live towards it. While
-// live would run another image and still has pods, that step is to scale to
-// zero and keep the old image.
-func planUpdate(desired, live *appsv1.StatefulSet) {
+// live would run another image or other cache settings and still has pods, that
+// step is to scale to zero and keep the old image. podsLeft says whether any
+// pod of the Keycloak exists.
+func planUpdate(desired, live *appsv1.StatefulSet, podsLeft bool) {
 	server := &desired.Spec.Template.Spec.Containers[0]
 	at := slices.IndexFunc(live.Spec.Template.Spec.Containers, func(c corev1.Container) bool {
 		return c.Name == server.Name
@@ -62,26 +68,47 @@ func planUpdate(desired, live *appsv1.StatefulSet) {
 			desired.Annotations[key] = value
 		}
 	}
-	if image == server.Image {
+	if podsLeft && live.Spec.Replicas != nil && *live.Spec.Replicas == 0 {
+		hold(desired)
+	}
+	reason := ""
+	cache, known := live.Annotations[cacheAnnotation]
+	if image != server.Image {
+		reason = fmt.Sprintf("Image changed %s -> %s", image, server.Image)
+	} else if known && cache != desired.Annotations[cacheAnnotation] {
+		reason = "Cache settings changed"
+	}
+	if reason == "" {
 		if hash, ok := live.Annotations[updateHashAnnotation]; ok && hash != desired.Annotations[updateHashAnnotation] {
 			setUpdateType(desired, false, "Image unchanged.")
 		}
 		return
 	}
 
-	setUpdateType(desired, true, fmt.Sprintf("Image changed %s -> %s", image, server.Image))
-	if stopped(live) {
+	setUpdateType(desired, true, reason)
+	if stopped(live) && !podsLeft {
 		return
 	}
 	// --optimized only suits the image it was chosen for.
 	server.Image, server.Args = running.Image, running.Args
-	desired.Spec.Replicas = new(int32(0))
-	desired.Annotations[builders.MigratingAnnotation] = strconv.FormatBool(true)
+	hold(desired)
 	desired.Annotations[imageAnnotation] = image
+	// Without one on the live StatefulSet there is nothing to compare with later.
+	if known {
+		desired.Annotations[cacheAnnotation] = cache
+	} else {
+		delete(desired.Annotations, cacheAnnotation)
+	}
 	// The new spec is not on the server yet.
 	if hash, ok := live.Annotations[updateHashAnnotation]; ok {
 		desired.Annotations[updateHashAnnotation] = hash
 	}
+}
+
+// hold starts no pod while old ones are left.
+func hold(desired *appsv1.StatefulSet) {
+	desired.Spec.Replicas = new(int32(0))
+	desired.Annotations[builders.MigratingAnnotation] = strconv.FormatBool(true)
 }
 
 func setUpdateType(sts *appsv1.StatefulSet, recreate bool, reason string) {

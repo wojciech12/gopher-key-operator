@@ -17,9 +17,11 @@ const (
 	containerName = "keycloak"
 
 	certificatesFolder = "/mnt/certificates"
-	configFolder       = "/opt/keycloak/conf"
-	truststoresFolder  = configFolder + "/truststores"
-	cacheConfigFolder  = configFolder + "/cache"
+	truststoresFolder  = ConfigFolder + "/truststores"
+	cacheConfigFolder  = ConfigFolder + "/cache"
+
+	// ConfigFolder is the server's, which relative paths in options start at.
+	ConfigFolder = "/opt/keycloak/conf"
 
 	// MigratingAnnotation is set by the official operator on every new
 	// StatefulSet; an update that stops all pods turns it to "true".
@@ -92,7 +94,10 @@ func StatefulSet(kc *v2beta1.Keycloak, in StatefulSetInput) (*appsv1.StatefulSet
 			Replicas:    &replicas,
 			Selector:    &metav1.LabelSelector{MatchLabels: InstanceLabels(kc)},
 			ServiceName: DiscoveryServiceName(kc),
-			Template:    template,
+			// By default a pod that never becomes ready is neither replaced after
+			// a correction nor removed by a scale to zero.
+			PodManagementPolicy: appsv1.ParallelPodManagement,
+			Template:            template,
 		},
 	}, nil
 }

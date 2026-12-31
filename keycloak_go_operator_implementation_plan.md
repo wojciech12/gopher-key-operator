@@ -91,6 +91,7 @@ Builders take the `Keycloak` object and return desired objects. They make no API
 * Services: the main Service (`<name>-service`) and the headless discovery Service (`<name>-discovery`), with the custom labels and annotations from the spec.
 * StatefulSet: the three probes use `/health/started`, `/health/ready` and `/health/live` on the management port, 9000. As in the official operator, `additionalOptions` can move them to the HTTP or HTTPS port (`legacy-observability-interface`, `http-management-health-enabled`), change their scheme (`http-management-scheme`) and prefix their path (`http-management-relative-path`, `http-relative-path`). `/health/startup` answers 404 on 26.8.4, so it is not used. The startup probe allows 600 failures, one per second, before the container restarts. Also TLS secret mounts, truststore mounts and the cache file mount. The service account token is always mounted, so that the server finds the Kubernetes CA.
 * Besides the options, the server gets `POD_IP`, two node name variables, the proxy variables and the telemetry service name and resource attributes. The container starts with a JGroups bind address from `POD_IP`, and with `--optimized` for a custom image or `startOptimized`.
+* The StatefulSet manages its pods in parallel, unlike the official operator. With the default, ordered, a pod that never becomes ready is not replaced after a correction and not removed by a scale to zero.
 * `unsupported.podTemplate`: as in the official operator, the first container of the user's pod template is edited and its name and image are forced to Keycloak's. Labels and annotations are kept. The template's other containers are kept, as the official operator keeps them, and the user cannot replace the Keycloak image. A strategic merge by container name guarantees neither the name nor the image.
 * Ingress: TLS passthrough annotations when the server has TLS, edge annotations when it does not. Re-encryption is asked for with the user's own annotations.
 * NetworkPolicy: limits the JGroups ports to the server's own pods, and opens the HTTP, HTTPS and management ports to the listed sources, or to all. The management port is opened only when health checks or metrics are served on it.
@@ -109,7 +110,13 @@ Exit: the recorded-output comparison passes with the ignored values, and the pro
 * Status: conditions `Ready`, `HasErrors`, `RollingUpdate` and `RecreateUpdateUsed`. Also `observedGeneration`, `instances`, `selector`, and the scale subresource. Conditions have no `reason` field, as in the official operator, so the condition type is not `metav1.Condition`. Status is written only when it differs.
 * Only one namespace: `WATCH_NAMESPACE` that names several, or none, is refused.
 * `instances` defaults to 1 in the CRD, so that the scale subresource can always be read. The official operator writes the 1 into the spec itself.
-* Pause: while the annotation `operator.keycloak.org/pause` is `"true"`, the operator changes no child resource.
+* Pause: while the annotation `operator.keycloak.org/pause` is `"true"`, in any case of letters as in the official operator, the operator changes no child resource.
+* A failed pass is tried again with a growing delay of at most 60 seconds.
+* The operator changes no object of a child's name that it did not make: one without its `app.kubernetes.io/managed-by` label and not owned by the `Keycloak` stops the pass with an error.
+* While pods are not ready, `Ready` names why Kubernetes does not start them. Server logs are never copied.
+* `image` must be one word: an empty or padded value is refused by the CRD.
+* Rights: the leader-election Role has no ConfigMap rights. `pods` has `list` only, and pods are read from the API server, not from a cache.
+* A StatefulSet made with ordered pod management cannot be changed to parallel. It is deleted once, with `kubectl delete statefulset --cascade=foreground`, which removes its pods first.
 * Secrets and ConfigMaps: the operator does not cache them. It reads them by name, and reads again after 60 seconds. This covers the TLS and database Secrets and the ConfigMaps that truststores and the cache file use. A hash of the content goes into the pod template and triggers a rollout when it changes. A rotated Secret is noticed up to 60 seconds later. Kubebuilder's default client would list and cache all Secrets, so the operator's RBAC rule for Secrets has no `list` or `watch`: `get`, and `create` for the admin Secret.
 * Live test in `kind`: Postgres and TLS Secrets are set up. Run one `kind` cluster per operator, one after the other. The official operator and ours never share a cluster, because their CRDs are cluster-wide.
 * Property tests (section 4): property 1 (idempotence), property 3 (secret rotation), property 4 (pause), and the stateful sequence (suite C) with `Create`, `RotateDBSecret`, `Scale`, `Pause`, `MutateHostname` and `Unpause`.
@@ -120,8 +127,11 @@ Exit: a `Keycloak` with Postgres and TLS in `kind` brings up ready pods, exposes
 
 * Until this step, a changed image is not rolled out. The StatefulSet keeps the old image, and `HasErrors` reports that the change was not applied.
 * `update` accepts only `RecreateOnImageChange`. The operator scales the StatefulSet to zero, waits until no old pod runs, then sets the new image and scales up. The `RecreateUpdateUsed` condition shows that this path ran. Other values are refused by the CRD.
+* A change of the cache settings stops all old pods first, like an image change: servers that differ in them may not find each other. The settings are the server container's `KC_CACHE` variables, whether they come from `cache`, `additionalOptions` or the pod template, and the volume that holds the cache file, with the content of the Secrets and ConfigMaps behind both. Settings in the container's arguments or in `JAVA_OPTS` variables are not covered. The annotation `operator.keycloak.org/cache-hash` records them. A StatefulSet without it is not stopped.
+* No pod is started while old ones are left, also when the StatefulSet is gone or the `Keycloak` was deleted and made again.
+* A pod that restarts after a Secret or ConfigMap changed, but before the operator read it, gets the new content. The operator cannot prevent this.
 * `Auto` is not supported. It would need an extra update Job, which the plan does not define.
-* Property 4 covers this path: after a pause, an image change needs at least two passes, one to stop and one to start.
+* Property 4 covers this path: after a pause, an image change needs at least two passes, one to stop and one to start. A stateful property plays user, operator and StatefulSet controller: no order of events runs pods of two images or cache settings together.
 
 Exit: in `kind`, an image change stops all old pods before the first new pod starts.
 
@@ -178,6 +188,7 @@ The check is a recorded comparison, not a proof.
 * These values are ignored in the comparison, because they cannot match between two runs:
   * the admin password, which is random;
   * the `update-hash` annotation, and the `watched-*-hash` annotations. Both hash text made by Java's serializer.
+* `podManagementPolicy` is ignored too: it is parallel here on purpose (step 2), and a test of its own checks it. The live comparison of section 6.2 must also ignore the `cache-hash` annotation, which the official operator does not write.
 * Wording: the check says that the output agrees with the official output on every value that is not ignored.
 
 ## 6. Later
