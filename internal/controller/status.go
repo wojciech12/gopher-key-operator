@@ -19,6 +19,7 @@ package controller
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -38,9 +39,9 @@ type report struct {
 	// shown under HasErrors without doing either.
 	errors   []string
 	messages []string
-	// notApplied turns HasErrors on for a change held back, which says nothing
-	// about whether the running server is ready.
-	notApplied string
+	// recreated says how the last update was done, or is nil before the first.
+	recreated    *bool
+	updateReason string
 }
 
 func (rep *report) warn(format string, args ...any) {
@@ -72,8 +73,6 @@ func (rep *report) conditions(kc *v2beta1.Keycloak, now metav1.Time) []v2beta1.K
 	hasErrors := unobserved(v2beta1.ConditionHasErrors)
 	messages := slices.Concat(rep.errors, rep.messages)
 	switch {
-	case rep.notApplied != "":
-		hasErrors = observed(hasErrors.Type, metav1.ConditionTrue, append([]string{rep.notApplied}, messages...))
 	case len(rep.errors) > 0:
 		hasErrors = observed(hasErrors.Type, metav1.ConditionTrue, messages)
 	case readySeen:
@@ -88,7 +87,16 @@ func (rep *report) conditions(kc *v2beta1.Keycloak, now metav1.Time) []v2beta1.K
 		rolling = observed(rolling.Type, metav1.ConditionFalse, nil)
 	}
 
-	conditions := []v2beta1.KeycloakCondition{ready, hasErrors, rolling, unobserved(v2beta1.ConditionRecreateUpdateUsed)}
+	recreateUsed := unobserved(v2beta1.ConditionRecreateUpdateUsed)
+	if rep.recreated != nil {
+		status := metav1.ConditionFalse
+		if *rep.recreated {
+			status = metav1.ConditionTrue
+		}
+		recreateUsed = observed(recreateUsed.Type, status, []string{rep.updateReason})
+	}
+
+	conditions := []v2beta1.KeycloakCondition{ready, hasErrors, rolling, recreateUsed}
 	for i := range conditions {
 		c := &conditions[i]
 		at := slices.IndexFunc(kc.Status.Conditions, func(o v2beta1.KeycloakCondition) bool { return o.Type == c.Type })
@@ -143,7 +151,9 @@ func observedStatus(kc *v2beta1.Keycloak, seen observation, now metav1.Time) v2b
 	} else if sts.Status.ReadyReplicas < instances {
 		rep.notReady = append(rep.notReady, "Waiting for more replicas")
 	}
-	if isRolling(sts) {
+	if sts.Annotations[builders.MigratingAnnotation] == strconv.FormatBool(true) {
+		rep.notReady = append(rep.notReady, "Performing Keycloak update, scaling down the deployment")
+	} else if isRolling(sts) {
 		rep.rolling = append(rep.rolling, "Rolling out deployment update")
 	}
 	if len(seen.missingConfigMaps) > 0 {
@@ -161,8 +171,9 @@ func observedStatus(kc *v2beta1.Keycloak, seen observation, now metav1.Time) v2b
 	if len(firstClass) > 0 {
 		rep.warn("You need to specify these fields as the first-class citizen of the CR: %s", strings.Join(firstClass, ","))
 	}
-	if seen.heldImage != "" {
-		rep.notApplied = fmt.Sprintf("The change of image to %s was not applied: this version of the operator does not update images", seen.heldImage)
+	if used, ok := sts.Annotations[recreateUpdateAnnotation]; ok {
+		rep.recreated = new(used == strconv.FormatBool(true))
+		rep.updateReason = sts.Annotations[updateReasonAnnotation]
 	}
 
 	return v2beta1.KeycloakStatus{

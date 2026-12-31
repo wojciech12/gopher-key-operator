@@ -214,7 +214,8 @@ func main() {
 
 	mgrOptions.Cache = cache.Options{DefaultNamespaces: map[string]cache.Config{namespace: {}}}
 	// The Role allows no list or watch of Secrets, which a cache would need. A
-	// StatefulSet the cache does not hold yet would be given a changed image.
+	// StatefulSet read from a lagging cache could report no pods while the old
+	// ones run, and be given the new image.
 	mgrOptions.Client = client.Options{Cache: &client.CacheOptions{
 		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}},
 	}}

@@ -21,9 +21,9 @@ const (
 	truststoresFolder  = configFolder + "/truststores"
 	cacheConfigFolder  = configFolder + "/cache"
 
-	// Set by the official operator on every new StatefulSet; an update that
-	// stops all pods turns it to "true".
-	migratingAnnotation = "operator.keycloak.org/migrating"
+	// MigratingAnnotation is set by the official operator on every new
+	// StatefulSet; an update that stops all pods turns it to "true".
+	MigratingAnnotation = "operator.keycloak.org/migrating"
 )
 
 var (
@@ -84,7 +84,7 @@ func StatefulSet(kc *v2beta1.Keycloak, in StatefulSetInput) (*appsv1.StatefulSet
 		replicas = *kc.Spec.Instances
 	}
 	meta := objectMeta(kc, kc.Name, InstanceLabels(kc))
-	meta.Annotations = map[string]string{migratingAnnotation: "false"}
+	meta.Annotations = map[string]string{MigratingAnnotation: "false"}
 	return &appsv1.StatefulSet{
 		APIVersion: "apps/v1", Kind: "StatefulSet",
 		ObjectMeta: meta,
