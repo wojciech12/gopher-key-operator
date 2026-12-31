@@ -95,7 +95,7 @@ Builders take the `Keycloak` object and return desired objects. They make no API
 * `unsupported.podTemplate`: as in the official operator, the first container of the user's pod template is edited and its name and image are forced to Keycloak's. Labels and annotations are kept. The template's other containers are kept, as the official operator keeps them, and the user cannot replace the Keycloak image. A strategic merge by container name guarantees neither the name nor the image.
 * Ingress: TLS passthrough annotations when the server has TLS, edge annotations when it does not. Re-encryption is asked for with the user's own annotations.
 * NetworkPolicy: limits the JGroups ports to the server's own pods, and opens the HTTP, HTTPS and management ports to the listed sources, or to all. The management port is opened only when health checks or metrics are served on it.
-* The admin Secret is not a builder (step 3). The import Job is not a builder (step 5).
+* The admin Secret is not a builder (step 3). The import Job comes in step 5.
 * Property tests: the same input gives the same objects, and map order does not change the output, so no rollout happens without a real change.
 * Check against recorded official output (section 5) for the resources of this step: the StatefulSet, both Services, Ingress and NetworkPolicy, with the ignored values listed in section 5.
 
@@ -140,12 +140,13 @@ Exit: in `kind`, an image change stops all old pods before the first new pod sta
 
 * `KeycloakRealmImport` `v2beta1`. The realm is a `apiextensionsv1.JSON` value, so the whole realm is stored unchanged.
 * Limit: the realm is stored in a Secret, and a Secret is refused above 1 MiB (1,048,576 bytes). A realm that is larger than that is accepted by the CRD, but its Secret is refused. The operator reports this in status.
-* `placeholders`: values are filled from Secrets before the import.
-* Wait until the target StatefulSet has more than zero ready replicas, then create the import Job.
+* `placeholders`: the operator replaces each `${NAME}` in the realm's strings with the value from its Secret, before the import. Other `${...}` stay. The filled realm is kept in a Secret, which the Job mounts.
+* Wait until the target StatefulSet has more than zero ready replicas, then create the import Job. None is created while an update holds the StatefulSet at zero, or before the StatefulSet follows the current spec.
 * The import Job is created once, from the live StatefulSet's pod template. Editing a `KeycloakRealmImport` does not import again. A Job's pod template cannot change, so a second apply with a new image is refused.
 * The realm Secret holds realm secrets until its `KeycloakRealmImport` is deleted. The docs tell users to delete the import once it is `Done`.
-* Conditions `Started`, `Done` and `HasErrors`. An existing realm is not overwritten.
-* Suite C gains the `ImportRealm` step.
+* Conditions `Started`, `Done` and `HasErrors`. An existing realm is not overwritten. `Done` stays, so a Job cleaned up afterwards is not created again. Waiting for the server is not an error.
+* The official fields `resources` and `labels` are not defined. The Job takes the server's resources.
+* Suite C gains the `ImportRealm` step. The operator has `get` and `create` on Jobs, and changes none.
 
 Exit: the import reaches `Done` in `kind`. A realm above 1 MiB sets `HasErrors` with the size reason. Changing the image of an import does not fail.
 

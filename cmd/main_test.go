@@ -44,7 +44,7 @@ func TestReadsThatSkipTheCache(t *testing.T) {
 	for _, object := range disabled {
 		uncached = append(uncached, fmt.Sprintf("%T", object))
 	}
-	for _, want := range []string{"*v1.Secret", "*v1.ConfigMap", "*v1.StatefulSet", "*v1.Pod"} {
+	for _, want := range []string{"*v1.Secret", "*v1.ConfigMap", "*v1.StatefulSet", "*v1.Pod", "*v1.Job"} {
 		if !slices.Contains(uncached, want) {
 			t.Errorf("%s is read through the cache", want)
 		}

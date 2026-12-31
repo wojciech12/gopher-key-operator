@@ -45,6 +45,37 @@ rules:
   - patch
   - watch
 - apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - create
+  - get
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloakrealmimports
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloakrealmimports/finalizers
+  - keycloaks/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloakrealmimports/status
+  - keycloaks/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
   - k8s.keycloak.org
   resources:
   - keycloaks
@@ -56,20 +87,6 @@ rules:
   - patch
   - update
   - watch
-- apiGroups:
-  - k8s.keycloak.org
-  resources:
-  - keycloaks/finalizers
-  verbs:
-  - update
-- apiGroups:
-  - k8s.keycloak.org
-  resources:
-  - keycloaks/status
-  verbs:
-  - get
-  - patch
-  - update
 - apiGroups:
   - networking.k8s.io
   resources:

@@ -58,6 +58,8 @@ const (
 	addKey             = "add"
 	metricsOption      = "metrics-enabled"
 	trueValue          = "true"
+	cacheXML           = "cache.xml"
+	cacheName          = "cache"
 	pathKey            = "path"
 )
 

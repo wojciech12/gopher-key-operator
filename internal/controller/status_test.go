@@ -50,7 +50,7 @@ func TestStatusFollowsTheOfficialAggregator(t *testing.T) {
 	sts := &appsv1.StatefulSet{Generation: 1, Status: appsv1.StatefulSetStatus{
 		ObservedGeneration: 1, ReadyReplicas: 1, CurrentRevision: "a", UpdateRevision: "b",
 	}}
-	seen := observation{statefulSet: sts, missingConfigMaps: []string{"cache", "ca"}}
+	seen := observation{statefulSet: sts, missingConfigMaps: []string{cacheName, "ca"}}
 
 	condition := func(kind string, status metav1.ConditionStatus, message string, at metav1.Time) v2beta1.KeycloakCondition {
 		return v2beta1.KeycloakCondition{Type: kind, Status: status, Message: &message,

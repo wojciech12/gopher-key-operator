@@ -22,6 +22,9 @@ resources:
 # default, aiding admins in cluster management. Those roles are
 # not used by the gopher-key-operator itself. You can comment the following lines
 # if you do not want those helpers be installed with your Project.
+- keycloakrealmimport_admin_role.yaml
+- keycloakrealmimport_editor_role.yaml
+- keycloakrealmimport_viewer_role.yaml
 - keycloak_admin_role.yaml
 - keycloak_editor_role.yaml
 - keycloak_viewer_role.yaml
