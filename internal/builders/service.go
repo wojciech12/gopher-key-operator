@@ -28,7 +28,7 @@ func DiscoveryServiceName(kc *v2beta1.Keycloak) string {
 // Service returns the main Service. The spec's labels replace the operator's
 // own of the same key.
 func Service(kc *v2beta1.Keycloak) *corev1.Service {
-	labels := instanceLabels(kc)
+	labels := InstanceLabels(kc)
 	var annotations map[string]string
 	httpPort, httpsPort := podPorts(kc)
 	serviceHTTP, serviceHTTPS := httpPort, httpsPort
@@ -60,7 +60,7 @@ func Service(kc *v2beta1.Keycloak) *corev1.Service {
 	return &corev1.Service{
 		TypeMeta:   serviceType,
 		ObjectMeta: meta,
-		Spec:       corev1.ServiceSpec{Selector: instanceLabels(kc), Ports: ports},
+		Spec:       corev1.ServiceSpec{Selector: InstanceLabels(kc), Ports: ports},
 	}
 }
 
@@ -69,9 +69,9 @@ func Service(kc *v2beta1.Keycloak) *corev1.Service {
 func DiscoveryService(kc *v2beta1.Keycloak) *corev1.Service {
 	return &corev1.Service{
 		TypeMeta:   serviceType,
-		ObjectMeta: objectMeta(kc, DiscoveryServiceName(kc), instanceLabels(kc)),
+		ObjectMeta: objectMeta(kc, DiscoveryServiceName(kc), InstanceLabels(kc)),
 		Spec: corev1.ServiceSpec{
-			Selector:                 instanceLabels(kc),
+			Selector:                 InstanceLabels(kc),
 			ClusterIP:                corev1.ClusterIPNone,
 			PublishNotReadyAddresses: true,
 			Ports:                    []corev1.ServicePort{{Name: "tcp", Protocol: corev1.ProtocolTCP, Port: discoveryPort}},

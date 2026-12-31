@@ -53,7 +53,7 @@ func StatefulSet(kc *v2beta1.Keycloak, in StatefulSetInput) (*appsv1.StatefulSet
 	if u := kc.Spec.Unsupported; u != nil && u.PodTemplate != nil {
 		u.PodTemplate.DeepCopyInto(&template)
 	}
-	labels := instanceLabels(kc)
+	labels := InstanceLabels(kc)
 	labels[componentLabel] = "server"
 	if template.Labels == nil {
 		template.Labels = map[string]string{}
@@ -83,14 +83,14 @@ func StatefulSet(kc *v2beta1.Keycloak, in StatefulSetInput) (*appsv1.StatefulSet
 	if kc.Spec.Instances != nil {
 		replicas = *kc.Spec.Instances
 	}
-	meta := objectMeta(kc, kc.Name, instanceLabels(kc))
+	meta := objectMeta(kc, kc.Name, InstanceLabels(kc))
 	meta.Annotations = map[string]string{migratingAnnotation: "false"}
 	return &appsv1.StatefulSet{
 		APIVersion: "apps/v1", Kind: "StatefulSet",
 		ObjectMeta: meta,
 		Spec: appsv1.StatefulSetSpec{
 			Replicas:    &replicas,
-			Selector:    &metav1.LabelSelector{MatchLabels: instanceLabels(kc)},
+			Selector:    &metav1.LabelSelector{MatchLabels: InstanceLabels(kc)},
 			ServiceName: DiscoveryServiceName(kc),
 			Template:    template,
 		},

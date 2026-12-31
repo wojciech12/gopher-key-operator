@@ -40,7 +40,7 @@ func Ingress(kc *v2beta1.Keycloak) *networkingv1.Ingress {
 		maps.Copy(annotations, spec.Annotations)
 		maps.Copy(labels, spec.Labels)
 	}
-	maps.Copy(labels, instanceLabels(kc))
+	maps.Copy(labels, InstanceLabels(kc))
 
 	rule := networkingv1.IngressRule{
 		HTTP: &networkingv1.HTTPIngressRuleValue{Paths: []networkingv1.HTTPIngressPath{{

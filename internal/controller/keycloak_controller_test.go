@@ -18,66 +18,247 @@ package controller
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync/atomic"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/scheme"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/yaml"
 
-	k8skeycloakorgv2beta1 "github.com/wojciech12/gopher-key-operator/api/v2beta1"
+	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
 )
 
+var namespaces atomic.Int64
+
+// newNamespace returns a namespace no other test writes to.
+func newNamespace() (string, error) {
+	name := "test-" + strconv.FormatInt(namespaces.Add(1), 10)
+	return name, k8sClient.Create(context.Background(), &corev1.Namespace{Name: name})
+}
+
+func reconcileKeycloak(r *KeycloakReconciler, kc *v2beta1.Keycloak) (ctrl.Result, error) {
+	return r.Reconcile(context.Background(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(kc)})
+}
+
+func newReconciler() *KeycloakReconciler {
+	return &KeycloakReconciler{Client: k8sClient, Scheme: scheme.Scheme}
+}
+
+// sample is the Keycloak of config/samples.
+func sample(namespace string) *v2beta1.Keycloak {
+	manifest, err := os.ReadFile(filepath.Join("..", "..", "config", "samples", "v2beta1_keycloak.yaml"))
+	Expect(err).NotTo(HaveOccurred())
+	kc := &v2beta1.Keycloak{}
+	Expect(yaml.UnmarshalStrict(manifest, kc)).To(Succeed())
+	kc.Namespace = namespace
+	return kc
+}
+
+// Each of these intents is from step 3 of the implementation plan.
 var _ = Describe("Keycloak Controller", func() {
-	Context("When reconciling a resource", func() {
-		const (
-			resourceName      = "test-resource"
-			resourceNamespace = "default"
-		)
+	ctx := context.Background()
+	var (
+		namespace string
+		kc        *v2beta1.Keycloak
+		r         *KeycloakReconciler
+	)
 
-		ctx := context.Background()
-
-		typeNamespacedName := types.NamespacedName{
-			Name:      resourceName,
-			Namespace: resourceNamespace,
+	key := func(name string) client.ObjectKey { return client.ObjectKey{Namespace: namespace, Name: name} }
+	get := func(name string, obj client.Object) error { return k8sClient.Get(ctx, key(name), obj) }
+	pass := func() {
+		_, err := reconcileKeycloak(r, kc)
+		ExpectWithOffset(1, err).NotTo(HaveOccurred())
+		ExpectWithOffset(1, k8sClient.Get(ctx, client.ObjectKeyFromObject(kc), kc)).To(Succeed())
+	}
+	update := func(change func()) {
+		change()
+		Expect(k8sClient.Update(ctx, kc)).To(Succeed())
+	}
+	condition := func(kind string) v2beta1.KeycloakCondition {
+		for _, c := range kc.Status.Conditions {
+			if c.Type == kind {
+				return c
+			}
 		}
-		keycloak := &k8skeycloakorgv2beta1.Keycloak{}
+		Fail("no condition " + kind)
+		return v2beta1.KeycloakCondition{}
+	}
+	secret := func(name string, data map[string]string) {
+		Expect(k8sClient.Create(ctx, &corev1.Secret{Name: name, Namespace: namespace, StringData: data})).To(Succeed())
+	}
 
-		BeforeEach(func() {
-			By("creating the custom resource for the Kind Keycloak")
-			err := k8sClient.Get(ctx, typeNamespacedName, keycloak)
-			if err != nil && errors.IsNotFound(err) {
-				resource := &k8skeycloakorgv2beta1.Keycloak{
-					Name:      resourceName,
-					Namespace: resourceNamespace,
-					// TODO(user): Specify other spec details if needed.
-				}
-				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
-			}
+	BeforeEach(func() {
+		var err error
+		namespace, err = newNamespace()
+		Expect(err).NotTo(HaveOccurred())
+		kc = sample(namespace)
+		r = newReconciler()
+		Expect(k8sClient.Create(ctx, kc)).To(Succeed())
+	})
+
+	It("owns every object it creates", func() {
+		pass()
+		for name, obj := range map[string]client.Object{
+			"keycloak-sample":                &appsv1.StatefulSet{},
+			"keycloak-sample-service":        &corev1.Service{},
+			"keycloak-sample-discovery":      &corev1.Service{},
+			"keycloak-sample-ingress":        &networkingv1.Ingress{},
+			"keycloak-sample-network-policy": &networkingv1.NetworkPolicy{},
+			"keycloak-sample-initial-admin":  &corev1.Secret{},
+		} {
+			Expect(get(name, obj)).To(Succeed(), name)
+			Expect(metav1.IsControlledBy(obj, kc)).To(BeTrue(), name)
+		}
+	})
+
+	It("creates the Ingress when the switch is not set, and deletes it when off", func() {
+		Expect(kc.Spec.Ingress).To(BeNil())
+		pass()
+		Expect(get("keycloak-sample-ingress", &networkingv1.Ingress{})).To(Succeed())
+
+		update(func() { kc.Spec.Ingress = &v2beta1.IngressSpec{Enabled: new(false)} })
+		pass()
+		Expect(apierrors.IsNotFound(get("keycloak-sample-ingress", &networkingv1.Ingress{}))).To(BeTrue())
+	})
+
+	It("creates the NetworkPolicy when the switch is not set, and deletes it when off", func() {
+		Expect(kc.Spec.NetworkPolicy).To(BeNil())
+		pass()
+		Expect(get("keycloak-sample-network-policy", &networkingv1.NetworkPolicy{})).To(Succeed())
+
+		update(func() { kc.Spec.NetworkPolicy = &v2beta1.NetworkPolicySpec{Enabled: new(false)} })
+		pass()
+		Expect(apierrors.IsNotFound(get("keycloak-sample-network-policy", &networkingv1.NetworkPolicy{}))).To(BeTrue())
+	})
+
+	It("leaves a switched-off Ingress that someone else made", func() {
+		theirs := &networkingv1.Ingress{
+			Name: "keycloak-sample-ingress", Namespace: namespace,
+			Spec: networkingv1.IngressSpec{DefaultBackend: &networkingv1.IngressBackend{
+				Service: &networkingv1.IngressServiceBackend{Name: "theirs", Port: networkingv1.ServiceBackendPort{Number: 80}},
+			}},
+		}
+		Expect(k8sClient.Create(ctx, theirs)).To(Succeed())
+		update(func() { kc.Spec.Ingress = &v2beta1.IngressSpec{Enabled: new(false)} })
+		pass()
+		Expect(get("keycloak-sample-ingress", &networkingv1.Ingress{})).To(Succeed())
+	})
+
+	It("creates the admin Secret once and never changes it", func() {
+		pass()
+		admin := &corev1.Secret{}
+		Expect(get("keycloak-sample-initial-admin", admin)).To(Succeed())
+		Expect(admin.Type).To(Equal(corev1.SecretTypeBasicAuth))
+		Expect(string(admin.Data["username"])).To(Equal("temp-admin"))
+		Expect(string(admin.Data["password"])).To(MatchRegexp("^[0-9a-f]{32}$"))
+
+		admin.Data["password"] = []byte("chosen-by-hand")
+		Expect(k8sClient.Update(ctx, admin)).To(Succeed())
+		edited := admin.ResourceVersion
+		pass()
+		Expect(get("keycloak-sample-initial-admin", admin)).To(Succeed())
+		Expect(admin.ResourceVersion).To(Equal(edited))
+	})
+
+	It("creates no admin Secret when another one is named", func() {
+		update(func() {
+			kc.Spec.BootstrapAdmin = &v2beta1.BootstrapAdminSpec{User: &v2beta1.BootstrapAdminUser{Secret: new("my-admin")}}
 		})
+		pass()
+		Expect(apierrors.IsNotFound(get("keycloak-sample-initial-admin", &corev1.Secret{}))).To(BeTrue())
+		Expect(get("keycloak-sample", &appsv1.StatefulSet{})).To(Succeed())
+	})
 
-		AfterEach(func() {
-			// TODO(user): Cleanup logic after each test, like removing the resource instance.
-			resource := &k8skeycloakorgv2beta1.Keycloak{}
-			err := k8sClient.Get(ctx, typeNamespacedName, resource)
-			Expect(err).NotTo(HaveOccurred())
+	It("copies the operator's proxy variables to the server", func() {
+		r.ProxyEnv = map[string]string{"NO_PROXY": ".cluster.local"}
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(sts.Spec.Template.Spec.Containers[0].Env).To(ContainElement(corev1.EnvVar{Name: "NO_PROXY", Value: ".cluster.local"}))
+	})
 
-			By("Cleanup the specific resource instance Keycloak")
-			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+	It("reads the Secret that decides where the probes go", func() {
+		secret("probes", map[string]string{pathKey: relativePath})
+		update(func() {
+			kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{{Name: relativePathOption,
+				Secret: &corev1.SecretKeySelector{Name: "probes", Key: pathKey}}}
 		})
-		It("should successfully reconcile the resource", func() {
-			By("Reconciling the created resource")
-			controllerReconciler := &KeycloakReconciler{
-				Client: k8sClient,
-				Scheme: k8sClient.Scheme(),
-			}
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(sts.Spec.Template.Spec.Containers[0].ReadinessProbe.HTTPGet.Path).To(Equal("/auth/health/ready"))
+	})
 
-			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
-				NamespacedName: typeNamespacedName,
-			})
-			Expect(err).NotTo(HaveOccurred())
-			// TODO(user): Add more specific assertions depending on your controller's reconciliation logic.
-			// Example: If you expect a certain status condition after reconciliation, verify it here.
+	It("shows in the status why the StatefulSet could not be built", func() {
+		update(func() {
+			kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{{Name: relativePathOption,
+				Secret: &corev1.SecretKeySelector{Name: "absent", Key: pathKey}}}
 		})
+		_, err := reconcileKeycloak(r, kc)
+		Expect(err).To(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(kc), kc)).To(Succeed())
+		Expect(condition("HasErrors").Status).To(Equal(metav1.ConditionTrue))
+		Expect(*condition("HasErrors").Message).To(Equal("Error performing operations:\n" +
+			`option http-relative-path decides where the probes go, and key "path" of Secret "absent" was not passed in`))
+		Expect(apierrors.IsNotFound(get("keycloak-sample", &appsv1.StatefulSet{}))).To(BeTrue())
+	})
+
+	It("reports ready replicas, selector and missing Secrets", func() {
+		update(func() { kc.Spec.Instances = new(int32(2)) })
+		pass()
+		Expect(condition("Ready").Status).To(Equal(metav1.ConditionFalse))
+		Expect(*kc.Status.Selector).To(Equal(
+			"app=keycloak,app.kubernetes.io/managed-by=keycloak-operator,app.kubernetes.io/instance=keycloak-sample"))
+		// The sample's Secrets are not there; the admin Secret is the operator's.
+		Expect(*condition("HasErrors").Message).To(Equal("warning: The following Secrets are missing: keycloak-db, keycloak-tls"))
+		Expect(condition("HasErrors").Status).To(Equal(metav1.ConditionFalse))
+
+		// No controller runs in envtest, so the test plays the StatefulSet's.
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: sts.Generation, Replicas: 2, ReadyReplicas: 2}
+		Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+		pass()
+		Expect(condition("Ready").Status).To(Equal(metav1.ConditionTrue))
+		Expect(*kc.Status.Instances).To(Equal(int32(2)))
+		Expect(*kc.Status.ObservedGeneration).To(Equal(kc.Generation))
+		Expect(condition("RecreateUpdateUsed").Status).To(Equal(metav1.ConditionUnknown))
+
+		// An unchanged status is not written again.
+		written := kc.ResourceVersion
+		pass()
+		Expect(kc.ResourceVersion).To(Equal(written))
+	})
+
+	// Plan step 4: until then a changed image is not rolled out.
+	It("keeps the running image and says the change was not applied", func() {
+		pass()
+		running := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", running)).To(Succeed())
+
+		update(func() {
+			kc.Spec.Image = new("registry.example.com/keycloak:custom")
+			kc.Spec.Instances = new(int32(3))
+		})
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		server := sts.Spec.Template.Spec.Containers[0]
+		Expect(server.Image).To(Equal(DefaultKeycloakImage))
+		Expect(server.Args).To(Equal(running.Spec.Template.Spec.Containers[0].Args))
+		Expect(*sts.Spec.Replicas).To(Equal(int32(3)))
+		Expect(condition("HasErrors").Status).To(Equal(metav1.ConditionTrue))
+		Expect(*condition("HasErrors").Message).To(HavePrefix(
+			"The change of image to registry.example.com/keycloak:custom was not applied"))
 	})
 })

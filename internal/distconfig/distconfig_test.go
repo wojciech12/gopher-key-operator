@@ -548,8 +548,8 @@ func TestAdminSecretName(t *testing.T) {
 		// The cut falls just after the dash, so two characters become "a".
 		strings.Repeat("b", 62): strings.Repeat("b", 61) + "a",
 	} {
-		if got := adminSecretName(keycloak); got != want {
-			t.Errorf("adminSecretName(%q) = %s, want %s", keycloak, got, want)
+		if got := AdminSecretName(keycloak); got != want {
+			t.Errorf("AdminSecretName(%q) = %s, want %s", keycloak, got, want)
 		}
 	}
 }
@@ -563,9 +563,9 @@ func TestAdminSecretNameFits(t *testing.T) {
 		for range hegel.Draw(ht, hegel.Integers(0, 4)) {
 			name += hegel.Draw(ht, hegel.SampledFrom([]string{"-", "."})) + hegel.Draw(ht, part)
 		}
-		got := adminSecretName(name)
+		got := AdminSecretName(name)
 		if len(got) > 63 || strings.Contains(got, ".") || strings.HasSuffix(got, "-") {
-			ht.Fatalf("adminSecretName(%q) = %q", name, got)
+			ht.Fatalf("AdminSecretName(%q) = %q", name, got)
 		}
 	}, hegel.WithTestCases(cases))
 }

@@ -54,7 +54,7 @@ func NetworkPolicy(kc *v2beta1.Keycloak) *networkingv1.NetworkPolicy {
 		rules = append(rules, networkingv1.NetworkPolicyIngressRule{
 			Ports: []networkingv1.NetworkPolicyPort{port(discoveryPort), port(jgroupsFDPort)},
 			From: []networkingv1.NetworkPolicyPeer{
-				{PodSelector: &metav1.LabelSelector{MatchLabels: instanceLabels(kc)}},
+				{PodSelector: &metav1.LabelSelector{MatchLabels: InstanceLabels(kc)}},
 			},
 		})
 	}
@@ -64,9 +64,9 @@ func NetworkPolicy(kc *v2beta1.Keycloak) *networkingv1.NetworkPolicy {
 
 	return &networkingv1.NetworkPolicy{
 		APIVersion: "networking.k8s.io/v1", Kind: "NetworkPolicy",
-		ObjectMeta: objectMeta(kc, NetworkPolicyName(kc), instanceLabels(kc)),
+		ObjectMeta: objectMeta(kc, NetworkPolicyName(kc), InstanceLabels(kc)),
 		Spec: networkingv1.NetworkPolicySpec{
-			PodSelector: metav1.LabelSelector{MatchLabels: instanceLabels(kc)},
+			PodSelector: metav1.LabelSelector{MatchLabels: InstanceLabels(kc)},
 			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
 			Ingress:     rules,
 		},

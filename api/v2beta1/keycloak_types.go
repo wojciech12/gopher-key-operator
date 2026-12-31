@@ -31,7 +31,11 @@ const PauseAnnotation = "operator.keycloak.org/pause"
 // official operator's v2beta1 API. Optional scalars are pointers so that
 // "false", zero and "" stay different from "not set".
 type KeycloakSpec struct {
+	// The default does what the official operator does by writing 1 into a spec
+	// without it. Unset, the scale subresource cannot be read.
+
 	// Number of Keycloak instances.
+	// +kubebuilder:default=1
 	// +optional
 	Instances *int32 `json:"instances,omitempty"`
 

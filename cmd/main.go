@@ -27,11 +27,14 @@ import (
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
@@ -55,30 +58,25 @@ func init() {
 	// +kubebuilder:scaffold:scheme
 }
 
-// getWatchNamespace returns the namespace(s) the manager should watch for changes.
-// It reads the value from the WATCH_NAMESPACE environment variable.
-// - If WATCH_NAMESPACE is not set, an error is returned
-// - If WATCH_NAMESPACE contains a single namespace, the manager watches that namespace
-// - If WATCH_NAMESPACE contains comma-separated namespaces, the manager watches those namespaces
-func getWatchNamespace() (string, error) {
-	watchNamespaceEnvVar := "WATCH_NAMESPACE"
-	ns, found := os.LookupEnv(watchNamespaceEnvVar)
-	if !found {
-		return "", fmt.Errorf("%s must be set", watchNamespaceEnvVar)
+// watchNamespace returns the one namespace the manager watches. Its Role
+// reaches no other, and an empty name would mean all of them.
+func watchNamespace(value string) (string, error) {
+	ns := strings.TrimSpace(value)
+	if ns == "" || strings.Contains(ns, ",") {
+		return "", fmt.Errorf("WATCH_NAMESPACE must name exactly one namespace, not %q", value)
 	}
 	return ns, nil
 }
 
-// setupCacheNamespaces configures the cache to watch specific namespace(s).
-// It supports both single namespace ("ns1") and multi-namespace ("ns1,ns2,ns3") formats.
-func setupCacheNamespaces(namespaces string) cache.Options {
-	defaultNamespaces := make(map[string]cache.Config)
-	for ns := range strings.SplitSeq(namespaces, ",") {
-		defaultNamespaces[strings.TrimSpace(ns)] = cache.Config{}
+// proxyEnv returns those of the proxy variables that are set, for the server.
+func proxyEnv() map[string]string {
+	env := map[string]string{}
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"} {
+		if value, ok := os.LookupEnv(name); ok {
+			env[name] = value
+		}
 	}
-	return cache.Options{
-		DefaultNamespaces: defaultNamespaces,
-	}
+	return env
 }
 
 // nolint:gocyclo
@@ -187,12 +185,9 @@ func main() {
 		metricsServerOptions.KeyName = metricsCertKey
 	}
 
-	// Get the namespace(s) for namespace-scoped mode from WATCH_NAMESPACE environment variable.
-	// The manager will only watch and manage resources in the specified namespace(s).
-	watchNamespace, err := getWatchNamespace()
+	namespace, err := watchNamespace(os.Getenv("WATCH_NAMESPACE"))
 	if err != nil {
-		setupLog.Error(err, "Unable to get WATCH_NAMESPACE, "+
-			"the manager will watch and manage resources in all namespaces")
+		setupLog.Error(err, "Failed to read the namespace to watch")
 		os.Exit(1)
 	}
 
@@ -217,9 +212,13 @@ func main() {
 		// LeaderElectionReleaseOnCancel: true,
 	}
 
-	// Configure cache to watch namespace(s) specified in WATCH_NAMESPACE
-	mgrOptions.Cache = setupCacheNamespaces(watchNamespace)
-	setupLog.Info("Watching namespace(s)", "namespaces", watchNamespace)
+	mgrOptions.Cache = cache.Options{DefaultNamespaces: map[string]cache.Config{namespace: {}}}
+	// The Role allows no list or watch of Secrets, which a cache would need. A
+	// StatefulSet the cache does not hold yet would be given a changed image.
+	mgrOptions.Client = client.Options{Cache: &client.CacheOptions{
+		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}},
+	}}
+	setupLog.Info("Watching namespace", "namespace", namespace)
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), mgrOptions)
 	if err != nil {
@@ -228,8 +227,9 @@ func main() {
 	}
 
 	if err := (&controller.KeycloakReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		ProxyEnv: proxyEnv(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloak")
 		os.Exit(1)

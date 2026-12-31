@@ -6,6 +6,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	apiyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 )
@@ -15,7 +16,8 @@ var _ = Describe("Keycloak CRD", func() {
 
 	parsed := func(manifest string) map[string]any {
 		m := map[string]any{}
-		Expect(yaml.Unmarshal([]byte(manifest), &m)).To(Succeed())
+		// Whole numbers as int64, as the API server returns them.
+		Expect(apiyaml.Unmarshal([]byte(manifest), &m)).To(Succeed())
 		return m
 	}
 
@@ -80,6 +82,7 @@ spec:
   networkPolicy: {enabled: false}`)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(off.Object["spec"]).To(Equal(parsed(`
+instances: 1
 ingress: {enabled: false}
 networkPolicy: {enabled: false}`)))
 
@@ -88,8 +91,10 @@ networkPolicy: {enabled: false}`)))
   networkPolicy: {}
   update: {}`)
 		Expect(err).NotTo(HaveOccurred())
-		// The two defaults are the official CRD's.
+		// The last two defaults are the official CRD's; the official operator
+		// writes instances itself, which plan step 3 leaves to the CRD.
 		Expect(unset.Object["spec"]).To(Equal(parsed(`
+instances: 1
 ingress: {}
 networkPolicy: {enabled: true}
 update: {strategy: RecreateOnImageChange}`)))

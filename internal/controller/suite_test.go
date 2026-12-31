@@ -18,6 +18,8 @@ package controller
 
 import (
 	"context"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,24 +49,42 @@ var (
 	k8sClient client.Client
 )
 
+const (
+	relativePathOption = "http-relative-path"
+	relativePath       = "/auth"
+	logLevelOption     = "log-level"
+	firstPassword      = "first"
+	adminChild         = "admin"
+	addKey             = "add"
+	metricsOption      = "metrics-enabled"
+	trueValue          = "true"
+	pathKey            = "path"
+)
+
 func TestControllers(t *testing.T) {
 	RegisterFailHandler(Fail)
 
 	RunSpecs(t, "Controller Suite")
 }
 
-var _ = BeforeSuite(func() {
-	logf.SetLogger(zap.New(zap.WriteTo(GinkgoWriter), zap.UseDevMode(true)))
+// TestMain, and not Ginkgo's BeforeSuite, starts the API server, because the
+// property tests beside the specs need it too.
+func TestMain(m *testing.M) {
+	os.Exit(runWithEnvtest(m))
+}
 
-	ctx, cancel = context.WithCancel(context.TODO())
+func runWithEnvtest(m *testing.M) int {
+	logf.SetLogger(zap.New(zap.WriteTo(io.Discard)))
 
-	var err error
-	err = k8skeycloakorgv2beta1.AddToScheme(scheme.Scheme)
-	Expect(err).NotTo(HaveOccurred())
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+
+	if err := k8skeycloakorgv2beta1.AddToScheme(scheme.Scheme); err != nil {
+		log.Fatal(err)
+	}
 
 	// +kubebuilder:scaffold:scheme
 
-	By("bootstrapping test environment")
 	testEnv = &envtest.Environment{
 		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases")},
 		ErrorIfCRDPathMissing: true,
@@ -75,22 +95,30 @@ var _ = BeforeSuite(func() {
 		testEnv.BinaryAssetsDirectory = getFirstFoundEnvTestBinaryDir()
 	}
 
+	// The property tests leave thousands of Services behind, more than the
+	// default range has addresses for.
+	testEnv.ControlPlane.GetAPIServer().Configure().Set("service-cluster-ip-range", "10.0.0.0/12")
+
 	// cfg is defined in this file globally.
+	var err error
 	cfg, err = testEnv.Start()
-	Expect(err).NotTo(HaveOccurred())
-	Expect(cfg).NotTo(BeNil())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() {
+		if err := testEnv.Stop(); err != nil {
+			log.Print(err)
+		}
+	}()
+	// The property tests make many requests to a server of their own.
+	cfg.QPS = -1
 
 	k8sClient, err = client.New(cfg, client.Options{Scheme: scheme.Scheme})
-	Expect(err).NotTo(HaveOccurred())
-	Expect(k8sClient).NotTo(BeNil())
-})
-
-var _ = AfterSuite(func() {
-	By("tearing down the test environment")
-	cancel()
-	err := testEnv.Stop()
-	Expect(err).NotTo(HaveOccurred())
-})
+	if err != nil {
+		log.Fatal(err)
+	}
+	return m.Run()
+}
 
 // getFirstFoundEnvTestBinaryDir locates the first binary in the specified path.
 // ENVTEST-based tests depend on specific binaries, usually located in paths set by
