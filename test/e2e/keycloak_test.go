@@ -157,7 +157,7 @@ func serverPods(g Gomega) []corev1.Pod {
 func expectServers(image string, replaced []string, within time.Duration) []string {
 	var uids []string
 	EventuallyWithOffset(1, func(g Gomega) {
-		uids = nil
+		uids = make([]string, 0, 2)
 		for _, pod := range serverPods(g) {
 			g.Expect(pod.DeletionTimestamp).To(BeNil())
 			g.Expect(pod.Spec.Containers[0].Image).To(Equal(image))

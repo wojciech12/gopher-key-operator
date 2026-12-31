@@ -39,8 +39,9 @@ func TestWatchNamespace(t *testing.T) {
 // Plan step 3: these are read from the API server. A cache would need rights
 // the Role does not give, or could lag behind the pods that are still running.
 func TestReadsThatSkipTheCache(t *testing.T) {
-	var uncached []string
-	for _, object := range clientOptions().Cache.DisableFor {
+	disabled := clientOptions().Cache.DisableFor
+	uncached := make([]string, 0, len(disabled))
+	for _, object := range disabled {
 		uncached = append(uncached, fmt.Sprintf("%T", object))
 	}
 	for _, want := range []string{"*v1.Secret", "*v1.ConfigMap", "*v1.StatefulSet", "*v1.Pod"} {
