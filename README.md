@@ -32,3 +32,8 @@ kubectl delete statefulset <keycloak name> --cascade=foreground
 ```
 
 Keep `--cascade=foreground`: it removes the old pods before the StatefulSet, so old and new pods do not overlap.
+
+An operator from before the Secret `<keycloak name>-secret-hash-key` put plain SHA-256 hashes of Secrets on the
+StatefulSet and its pods, where anyone who may read those could test guesses of a weak password. The update replaces
+them: each Keycloak stops all its pods once, and starts them again when they are gone. Old hashes stay in the
+StatefulSet's ControllerRevisions and in import Jobs, so change passwords that can be guessed.

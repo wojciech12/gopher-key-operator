@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -62,6 +63,7 @@ const (
 	retryAfter  = 10 * time.Second
 
 	adminUsername = "temp-admin"
+	hashKeyEntry  = "key"
 
 	managedByLabel = "app.kubernetes.io/managed-by"
 )
@@ -134,6 +136,10 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 	if err := r.ensureAdminSecret(ctx, kc); err != nil {
 		return seen, err
 	}
+	hashKey, err := r.ensureHashKey(ctx, kc)
+	if err != nil {
+		return seen, err
+	}
 	refs, err := r.readReferences(ctx, kc)
 	if err != nil {
 		return seen, err
@@ -151,14 +157,14 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 	if desired.Spec.Template.Annotations == nil {
 		desired.Spec.Template.Annotations = map[string]string{}
 	}
-	maps.Copy(desired.Spec.Template.Annotations, refs.hashes())
+	maps.Copy(desired.Spec.Template.Annotations, refs.hashes(hashKey))
 	hash, err := updateHash(kc)
 	if err != nil {
 		return seen, err
 	}
 	desired.Annotations[updateHashAnnotation] = hash
 	desired.Annotations[imageAnnotation] = desired.Spec.Template.Spec.Containers[0].Image
-	desired.Annotations[cacheAnnotation], err = r.cacheHash(ctx, kc.Namespace, &desired.Spec.Template.Spec)
+	desired.Annotations[cacheAnnotation], err = r.cacheHash(ctx, kc.Namespace, hashKey, &desired.Spec.Template.Spec)
 	if err != nil {
 		return seen, err
 	}
@@ -229,34 +235,58 @@ func (r *KeycloakReconciler) ensureAdminSecret(ctx context.Context, kc *v2beta1.
 	if a := kc.Spec.BootstrapAdmin; a != nil && a.User != nil && a.User.Secret != nil && *a.User.Secret != name {
 		return nil
 	}
-	err := r.Get(ctx, client.ObjectKey{Namespace: kc.Namespace, Name: name}, &corev1.Secret{})
-	if !apierrors.IsNotFound(err) {
-		if err != nil {
-			return fmt.Errorf("could not read Secret %s: %w", name, err)
-		}
-		return nil
-	}
 	password := make([]byte, 16)
 	if _, err := rand.Read(password); err != nil {
 		return err
 	}
-	secret := &corev1.Secret{
-		Name:      name,
-		Namespace: kc.Namespace,
-		Labels:    builders.InstanceLabels(kc),
-		Type:      corev1.SecretTypeBasicAuth,
+	_, err := r.createOnce(ctx, kc, &corev1.Secret{
+		Name: name,
+		Type: corev1.SecretTypeBasicAuth,
 		Data: map[string][]byte{
 			corev1.BasicAuthUsernameKey: []byte(adminUsername),
 			corev1.BasicAuthPasswordKey: []byte(hex.EncodeToString(password)),
 		},
+	})
+	return err
+}
+
+// ensureHashKey returns the random key of the hashes that cover Secrets. Pods
+// carry those hashes, and without a key anyone who may read pods could test
+// guesses of a weak password on them. The key is never changed: another one
+// gives other hashes, which restart the pods.
+func (r *KeycloakReconciler) ensureHashKey(ctx context.Context, kc *v2beta1.Keycloak) ([]byte, error) {
+	secret, err := r.createOnce(ctx, kc, &corev1.Secret{
+		Name: kc.Name + "-secret-hash-key",
+		Data: map[string][]byte{hashKeyEntry: []byte(rand.Text())},
+	})
+	if err != nil {
+		return nil, err
 	}
+	if len(secret.Data[hashKeyEntry]) == 0 {
+		return nil, fmt.Errorf("the Secret %s holds no key, delete it to get a new one", secret.Name)
+	}
+	return secret.Data[hashKeyEntry], nil
+}
+
+// createOnce creates the Secret as kc's when there is none of its name, and
+// returns the one the cluster has.
+func (r *KeycloakReconciler) createOnce(ctx context.Context, kc *v2beta1.Keycloak, secret *corev1.Secret) (*corev1.Secret, error) {
+	found := &corev1.Secret{}
+	err := r.Get(ctx, client.ObjectKey{Namespace: kc.Namespace, Name: secret.Name}, found)
+	if err == nil {
+		return found, nil
+	}
+	if !apierrors.IsNotFound(err) {
+		return nil, fmt.Errorf("could not read Secret %s: %w", secret.Name, err)
+	}
+	secret.Namespace, secret.Labels = kc.Namespace, builders.InstanceLabels(kc)
 	if err := controllerutil.SetControllerReference(kc, secret, r.Scheme); err != nil {
-		return err
+		return nil, err
 	}
-	if err := r.Create(ctx, secret, client.FieldOwner(fieldManager)); err != nil && !apierrors.IsAlreadyExists(err) {
-		return fmt.Errorf("could not create Secret %s: %w", name, err)
+	if err := r.Create(ctx, secret, client.FieldOwner(fieldManager)); err != nil {
+		return nil, fmt.Errorf("could not create Secret %s: %w", secret.Name, err)
 	}
-	return nil
+	return secret, nil
 }
 
 // references holds the Secrets and ConfigMaps the server depends on, as read in
@@ -359,10 +389,10 @@ func (refs references) probeValues(kc *v2beta1.Keycloak) map[builders.SecretKey]
 
 // hashes returns the pod template annotations that change with the content of
 // what the server reads, so that such a change rolls the pods.
-func (refs references) hashes() map[string]string {
+func (refs references) hashes(key []byte) map[string]string {
 	annotations := map[string]string{}
 	if len(refs.secretNames) > 0 {
-		annotations[secretHashAnnotation] = contentHash(refs.secretNames, refs.secrets)
+		annotations[secretHashAnnotation] = keyedHash(key, []byte(contentHash(refs.secretNames, refs.secrets)))
 	}
 	if len(refs.configMapNames) > 0 {
 		annotations[configMapHashAnnotation] = contentHash(refs.configMapNames, refs.configMaps)
@@ -392,6 +422,14 @@ func contentHash(names []string, contents map[string]map[string][]byte) string {
 	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
+}
+
+// keyedHash is for a hash that is published and covers Secrets. See
+// ensureHashKey.
+func keyedHash(key, content []byte) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write(content)
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // updateHash covers the spec without the fields the official operator leaves

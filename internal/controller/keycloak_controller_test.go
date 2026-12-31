@@ -117,12 +117,13 @@ var _ = Describe("Keycloak Controller", func() {
 	It("owns every object it creates", func() {
 		pass()
 		for name, obj := range map[string]client.Object{
-			"keycloak-sample":                &appsv1.StatefulSet{},
-			"keycloak-sample-service":        &corev1.Service{},
-			"keycloak-sample-discovery":      &corev1.Service{},
-			"keycloak-sample-ingress":        &networkingv1.Ingress{},
-			"keycloak-sample-network-policy": &networkingv1.NetworkPolicy{},
-			"keycloak-sample-initial-admin":  &corev1.Secret{},
+			"keycloak-sample":                 &appsv1.StatefulSet{},
+			"keycloak-sample-service":         &corev1.Service{},
+			"keycloak-sample-discovery":       &corev1.Service{},
+			"keycloak-sample-ingress":         &networkingv1.Ingress{},
+			"keycloak-sample-network-policy":  &networkingv1.NetworkPolicy{},
+			"keycloak-sample-initial-admin":   &corev1.Secret{},
+			"keycloak-sample-secret-hash-key": &corev1.Secret{},
 		} {
 			Expect(get(name, obj)).To(Succeed(), name)
 			Expect(metav1.IsControlledBy(obj, kc)).To(BeTrue(), name)
@@ -275,6 +276,55 @@ var _ = Describe("Keycloak Controller", func() {
 		pass()
 		Expect(apierrors.IsNotFound(get("keycloak-sample-initial-admin", &corev1.Secret{}))).To(BeTrue())
 		Expect(get("keycloak-sample", &appsv1.StatefulSet{})).To(Succeed())
+	})
+
+	// Upstream's CVE-2026-136451: who may read pods but no Secrets can run a copy
+	// of the Keycloak with a guess of each password, and compare the hashes.
+	It("publishes no hash that tells whether a guess of the passwords is right", func() {
+		const keyName = "keycloak-sample-secret-hash-key"
+		// run runs the same Keycloak with the same weak passwords, and with that
+		// key if there is one.
+		run := func(key map[string][]byte) (secretHash, cacheHash string, used map[string][]byte) {
+			GinkgoHelper()
+			var err error
+			namespace, err = newNamespace()
+			Expect(err).NotTo(HaveOccurred())
+			secret("weak-admin", map[string]string{corev1.BasicAuthUsernameKey: "admin", corev1.BasicAuthPasswordKey: "admin"})
+			secret("weak-cache", map[string]string{corev1.BasicAuthPasswordKey: "changeme"})
+			if key != nil {
+				Expect(k8sClient.Create(ctx, &corev1.Secret{Name: keyName, Namespace: namespace, Data: key})).To(Succeed())
+			}
+			kc = sample(namespace)
+			kc.Spec.BootstrapAdmin = &v2beta1.BootstrapAdminSpec{User: &v2beta1.BootstrapAdminUser{Secret: new("weak-admin")}}
+			kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{{Name: "cache-remote-password",
+				Secret: &corev1.SecretKeySelector{Name: "weak-cache", Key: corev1.BasicAuthPasswordKey}}}
+			Expect(k8sClient.Create(ctx, kc)).To(Succeed())
+			pass()
+			sts := &appsv1.StatefulSet{}
+			Expect(get("keycloak-sample", sts)).To(Succeed())
+			made := &corev1.Secret{}
+			Expect(client.IgnoreNotFound(get(keyName, made))).To(Succeed())
+			annotations := sts.Spec.Template.Annotations
+			return annotations["operator.keycloak.org/watched-secret-hash"], annotations["operator.keycloak.org/cache-hash"], made.Data
+		}
+
+		secretHash, cacheHash, key := run(nil)
+		guessedSecretHash, guessedCacheHash, _ := run(nil)
+		Expect(guessedSecretHash).NotTo(Equal(secretHash))
+		Expect(guessedCacheHash).NotTo(Equal(cacheHash))
+
+		// Only the key, which nobody can guess, was between the two.
+		guessedSecretHash, guessedCacheHash, _ = run(key)
+		Expect(guessedSecretHash).To(Equal(secretHash))
+		Expect(guessedCacheHash).To(Equal(cacheHash))
+	})
+
+	// The same CVE: a hash with an empty key is one that anyone can compute.
+	It("publishes no hash without a key", func() {
+		secret("keycloak-sample-secret-hash-key", nil)
+		_, err := reconcileKeycloak(r, kc)
+		Expect(err).To(MatchError("the Secret keycloak-sample-secret-hash-key holds no key, delete it to get a new one"))
+		Expect(apierrors.IsNotFound(get("keycloak-sample", &appsv1.StatefulSet{}))).To(BeTrue())
 	})
 
 	It("copies the operator's proxy variables to the server", func() {
