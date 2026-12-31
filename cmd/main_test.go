@@ -16,7 +16,12 @@ limitations under the License.
 
 package main
 
-import "testing"
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"testing"
+)
 
 // Plan step 3: the operator watches only its own namespace, so it refuses
 // WATCH_NAMESPACE values that name more than one, or all of them.
@@ -28,5 +33,34 @@ func TestWatchNamespace(t *testing.T) {
 		if got, err := watchNamespace(value); err == nil {
 			t.Errorf("watchNamespace(%q) = %q, want an error", value, got)
 		}
+	}
+}
+
+// Plan step 3: these are read from the API server. A cache would need rights
+// the Role does not give, or could lag behind the pods that are still running.
+func TestReadsThatSkipTheCache(t *testing.T) {
+	var uncached []string
+	for _, object := range clientOptions().Cache.DisableFor {
+		uncached = append(uncached, fmt.Sprintf("%T", object))
+	}
+	for _, want := range []string{"*v1.Secret", "*v1.ConfigMap", "*v1.StatefulSet", "*v1.Pod"} {
+		if !slices.Contains(uncached, want) {
+			t.Errorf("%s is read through the cache", want)
+		}
+	}
+}
+
+// Plan step 3: the operator's proxy settings go on to the server.
+func TestProxySettingsReachTheReconciler(t *testing.T) {
+	want := map[string]string{
+		"HTTP_PROXY":  "http://proxy.example.com:3128",
+		"HTTPS_PROXY": "http://proxy.example.com:3129",
+		"NO_PROXY":    ".cluster.local",
+	}
+	for name, value := range want {
+		t.Setenv(name, value)
+	}
+	if got := keycloakReconciler(nil, nil).ProxyEnv; !maps.Equal(got, want) {
+		t.Errorf("proxy settings %v, want %v", got, want)
 	}
 }

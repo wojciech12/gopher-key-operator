@@ -79,6 +79,20 @@ func proxyEnv() map[string]string {
 	return env
 }
 
+// clientOptions says what the manager's client reads from the API server. The
+// Role allows no list or watch of Secrets, which a cache would need. A
+// StatefulSet read from a lagging cache could report no pods while the old
+// ones run, and be given the new image.
+func clientOptions() client.Options {
+	return client.Options{Cache: &client.CacheOptions{
+		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{}},
+	}}
+}
+
+func keycloakReconciler(c client.Client, s *runtime.Scheme) *controller.KeycloakReconciler {
+	return &controller.KeycloakReconciler{Client: c, Scheme: s, ProxyEnv: proxyEnv()}
+}
+
 // nolint:gocyclo
 func main() {
 	var metricsAddr string
@@ -213,12 +227,7 @@ func main() {
 	}
 
 	mgrOptions.Cache = cache.Options{DefaultNamespaces: map[string]cache.Config{namespace: {}}}
-	// The Role allows no list or watch of Secrets, which a cache would need. A
-	// StatefulSet read from a lagging cache could report no pods while the old
-	// ones run, and be given the new image.
-	mgrOptions.Client = client.Options{Cache: &client.CacheOptions{
-		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{}},
-	}}
+	mgrOptions.Client = clientOptions()
 	setupLog.Info("Watching namespace", "namespace", namespace)
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), mgrOptions)
@@ -227,11 +236,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := (&controller.KeycloakReconciler{
-		Client:   mgr.GetClient(),
-		Scheme:   mgr.GetScheme(),
-		ProxyEnv: proxyEnv(),
-	}).SetupWithManager(mgr); err != nil {
+	if err := keycloakReconciler(mgr.GetClient(), mgr.GetScheme()).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloak")
 		os.Exit(1)
 	}

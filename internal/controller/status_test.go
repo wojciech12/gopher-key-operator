@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -121,5 +122,55 @@ func TestStatusNamesWhyPodsDoNotStart(t *testing.T) {
 		"kc-2: Unschedulable: 0/1 nodes are available"
 	if got != want {
 		t.Fatalf("Ready message %q, want %q", got, want)
+	}
+}
+
+// Plan step 3: what each pass says of a server of two pods. A registry Secret
+// in the pod template is dropped, which the official operator warns about.
+func TestStatusConditions(t *testing.T) {
+	pods := func(total, ready int32) observation {
+		return observation{statefulSet: &appsv1.StatefulSet{
+			Status: appsv1.StatefulSetStatus{Replicas: total, ReadyReplicas: ready}}}
+	}
+	keycloak := func() *v2beta1.Keycloak {
+		return &v2beta1.Keycloak{Spec: v2beta1.KeycloakSpec{Instances: new(int32(2))}}
+	}
+	ready := func(s v2beta1.KeycloakStatus) metav1.ConditionStatus { return s.Conditions[0].Status }
+	for _, tc := range []struct {
+		name      string
+		seen      observation
+		ready     metav1.ConditionStatus
+		instances int32
+	}{
+		{"all pods ready", pods(2, 2), metav1.ConditionTrue, 2},
+		{"a pod missing", pods(1, 1), metav1.ConditionFalse, 1},
+		{"a pod not ready", pods(2, 1), metav1.ConditionFalse, 1},
+		{"no pod ready", pods(2, 0), metav1.ConditionFalse, 0},
+	} {
+		got := observedStatus(keycloak(), tc.seen, metav1.Now())
+		if ready(got) != tc.ready || *got.Instances != tc.instances {
+			t.Errorf("%s: Ready %s with %d instances, want %s with %d",
+				tc.name, ready(got), *got.Instances, tc.ready, tc.instances)
+		}
+	}
+
+	// A failed pass knows nothing new about the pods.
+	kc := keycloak()
+	failed := errorStatus(kc, errors.New("refused"), metav1.Now())
+	if ready(failed) != metav1.ConditionUnknown {
+		t.Errorf("an error alone reads as Ready %s", ready(failed))
+	}
+	kc.Status = observedStatus(kc, pods(2, 1), metav1.Now())
+	if got := ready(errorStatus(kc, errors.New("refused"), metav1.Now())); got != metav1.ConditionFalse {
+		t.Errorf("an error turns Ready False into %s", got)
+	}
+
+	kc = keycloak()
+	kc.Spec.Unsupported = &v2beta1.UnsupportedSpec{PodTemplate: &corev1.PodTemplateSpec{
+		Spec: corev1.PodSpec{ImagePullSecrets: []corev1.LocalObjectReference{{Name: "registry"}}}}}
+	got := message(observedStatus(kc, pods(2, 2), metav1.Now()).Conditions[1])
+	want := "warning: The imagePullSecrets of the keycloak container cannot be modified using podTemplate"
+	if got != want {
+		t.Errorf("HasErrors message %q, want %q", got, want)
 	}
 }

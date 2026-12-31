@@ -98,6 +98,13 @@ var _ = Describe("Keycloak Controller", func() {
 		Expect(k8sClient.Create(ctx, &corev1.Secret{Name: name, Namespace: namespace, StringData: data})).To(Succeed())
 	}
 
+	// play reports what the StatefulSet controller would: envtest runs none.
+	play := func(sts *appsv1.StatefulSet, observed int64, pods, ready int32) {
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: observed, Replicas: pods, ReadyReplicas: ready}
+		Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
+	}
+
 	BeforeEach(func() {
 		var err error
 		namespace, err = newNamespace()
@@ -192,6 +199,59 @@ var _ = Describe("Keycloak Controller", func() {
 		Expect(delay).To(Equal(60 * time.Second))
 	})
 
+	// Plan step 3: Secrets and ConfigMaps are not watched, so a Keycloak is read
+	// again after 60 seconds, and sooner while it is not ready.
+	It("asks for the next pass in time", func() {
+		notReady, err := reconcileKeycloak(r, kc)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(notReady.RequeueAfter).To(BeNumerically(">", 0))
+		Expect(notReady.RequeueAfter).To(BeNumerically("<", 60*time.Second))
+
+		play(&appsv1.StatefulSet{}, 1, 1, 1)
+		ready, err := reconcileKeycloak(r, kc)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ready.RequeueAfter).To(Equal(60 * time.Second))
+	})
+
+	// Plan step 3: a Keycloak on its way out is left to the garbage collector.
+	// Making its objects again would keep its servers running.
+	It("makes nothing for a Keycloak that is being deleted", func() {
+		update(func() { kc.Finalizers = []string{terminating} })
+		Expect(k8sClient.Delete(ctx, kc)).To(Succeed())
+
+		next, err := reconcileKeycloak(r, kc)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(next.RequeueAfter).To(BeZero())
+		Expect(apierrors.IsNotFound(get("keycloak-sample", &appsv1.StatefulSet{}))).To(BeTrue())
+		Expect(apierrors.IsNotFound(get("keycloak-sample-initial-admin", &corev1.Secret{}))).To(BeTrue())
+	})
+
+	// Plan step 3: a Keycloak without an image runs the release the builders are
+	// recorded against.
+	It("runs the recorded default image when none is named", func() {
+		recorded, err := os.ReadFile(filepath.Join("..", "builders", "testdata", "official", "outputs", "01-minimal.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(string(recorded)).To(ContainSubstring(`image: "` + sts.Spec.Template.Spec.Containers[0].Image + `"`))
+	})
+
+	// Plan step 3: the admin password is random.
+	It("gives every Keycloak its own admin password", func() {
+		pass()
+		first := &corev1.Secret{}
+		Expect(get("keycloak-sample-initial-admin", first)).To(Succeed())
+		other := sample(namespace)
+		other.Name = "other"
+		Expect(k8sClient.Create(ctx, other)).To(Succeed())
+		_, err := reconcileKeycloak(r, other)
+		Expect(err).NotTo(HaveOccurred())
+		second := &corev1.Secret{}
+		Expect(get("other-initial-admin", second)).To(Succeed())
+		Expect(second.Data["password"]).NotTo(Equal(first.Data["password"]))
+	})
+
 	It("creates the admin Secret once and never changes it", func() {
 		pass()
 		admin := &corev1.Secret{}
@@ -277,13 +337,6 @@ var _ = Describe("Keycloak Controller", func() {
 		pass()
 		Expect(kc.ResourceVersion).To(Equal(written))
 	})
-
-	// play reports what the StatefulSet controller would: envtest runs none.
-	play := func(sts *appsv1.StatefulSet, observed int64, pods, ready int32) {
-		Expect(get("keycloak-sample", sts)).To(Succeed())
-		sts.Status = appsv1.StatefulSetStatus{ObservedGeneration: observed, Replicas: pods, ReadyReplicas: ready}
-		Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
-	}
 
 	// Plan step 4: an image change stops all old pods before the first new pod
 	// starts, and the RecreateUpdateUsed condition shows that this path ran.
