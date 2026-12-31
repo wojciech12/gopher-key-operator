@@ -162,10 +162,14 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 			return "", fmt.Errorf("the realm already has a client %s that this resource did not make; "+
 				"set the annotation %s to \"true\" to take it over", id, takeOverAnnotation)
 		}
-		// Before the first write, so that a crash never leaves a client the
-		// resource made but does not own.
-		if err := r.patch(ctx, res, func() { controllerutil.AddFinalizer(res, r.kind.finalizer()) }); err != nil {
-			return "", err
+		// A new client is claimed before the write that makes it, so that a crash
+		// never leaves one the resource made but does not own. One that is there
+		// is claimed only once written: a claim left by a failed write would let
+		// the resource overwrite and delete someone else's.
+		if uuid == "" {
+			if err := r.patch(ctx, res, func() { controllerutil.AddFinalizer(res, r.kind.finalizer()) }); err != nil {
+				return "", err
+			}
 		}
 	}
 
@@ -176,22 +180,20 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 	}
 	saved, err := api.Put(ctx, realm, id, desired.body, desired.secret)
 	if err != nil {
-		// A claim on a client the resource never wrote would let it overwrite
-		// and delete someone else's. One taken in this pass on a client that
-		// exists goes whatever failed, as the next pass can take it again. On a
-		// new client it goes only if the server refused, as the write may
-		// otherwise have made the client.
-		refused := adminapi.Answered(err)
-		if !owned && (uuid != "" || refused) || uuid == "" && observed == nil && refused {
+		// The claim on a new client goes if the server refused to make it. After
+		// any other failure the write may have made it.
+		if uuid == "" && (!owned || observed == nil) && adminapi.Answered(err) {
 			return "", errors.Join(err, r.release(ctx, res))
 		}
 		return "", err
 	}
 	uuid = saved
-	if res.GetAnnotations()[secretVersionAnnotation] == desired.secretVersion {
+	if controllerutil.ContainsFinalizer(res, r.kind.finalizer()) &&
+		res.GetAnnotations()[secretVersionAnnotation] == desired.secretVersion {
 		return uuid, nil
 	}
 	return uuid, r.patch(ctx, res, func() {
+		controllerutil.AddFinalizer(res, r.kind.finalizer())
 		annotations := res.GetAnnotations()
 		if annotations == nil {
 			annotations = map[string]string{}

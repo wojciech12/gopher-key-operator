@@ -298,7 +298,7 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		Expect(fake.puts + fake.deletes).To(BeZero())
 
 		res = rig.resource(webApp)
-		res.Annotations = map[string]string{"operator.keycloak.org/take-over": "true"}
+		res.Annotations = map[string]string{"operator.keycloak.org/take-over": trueValue}
 		create()
 		pass()
 		Expect(problem()).To(BeEmpty())
@@ -448,6 +448,26 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		pass()
 		Expect(problem()).To(ContainSubstring("could not write the client"))
 		Expect(res.Finalizers).NotTo(BeEmpty())
+	})
+
+	// The operator cannot take a claim back from a resource edited during the
+	// write, so a client that is there must not be claimed before it is written.
+	It("claims no client it could not take over, even when edited during the write", func() {
+		fake.do(func() { fake.store("apps", map[string]any{idField: webApp, descriptionField: "made by hand"}) })
+		res.Annotations = map[string]string{"operator.keycloak.org/take-over": trueValue}
+		create()
+		fake.onPut = func() {
+			current := &v2alpha1.KeycloakOIDCClient{}
+			if k8sClient.Get(ctx, client.ObjectKeyFromObject(res), current) == nil {
+				current.Spec.Client.DisplayName = new("Web")
+				_ = k8sClient.Update(ctx, current)
+			}
+			panic(http.ErrAbortHandler)
+		}
+		pass()
+		Expect(problem()).To(ContainSubstring("could not write the client"))
+		Expect(res.Finalizers).To(BeEmpty())
+		Expect(res.Spec.Client.DisplayName).To(HaveValue(Equal("Web")))
 	})
 
 	Context("with an HTTP path and a Service port of its own", func() {

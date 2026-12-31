@@ -35,7 +35,8 @@ The server needs:
   The account needs the client scope `kc-admin-api`. For a narrow account, give it only the role
   `manage-clients` of the realm the clients are in (on the client `<realm>-realm` of realm `master`). Such an
   account cannot give service account roles, so a client with the login flow `SERVICE_ACCOUNT` is accepted from it
-  only with `serviceAccountRoles: [default-roles-<realm>]`, the role a new service account starts with;
+  only with `serviceAccountRoles: [default-roles-<realm>]`, the role a new service account starts with, where
+  `<realm>` is the realm's name in lower case;
 * if `spec.networkPolicy` limits who reaches the HTTP or HTTPS port, a peer that admits the operator's pods.
 
 The operator accepts only the certificate in the server's `http.tlsSecret`. If the server asks for a client

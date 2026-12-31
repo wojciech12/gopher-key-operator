@@ -68,7 +68,8 @@ type clientMachine struct {
 	// owned says that the resource has its finalizer, pending that what it asks
 	// for now was not written yet, and written that a write was recorded.
 	owned, pending, written bool
-	// unmarked is set by the fake if a PUT comes without the finalizer.
+	// unmarked is set by the fake if a PUT that makes a client comes without the
+	// finalizer.
 	unmarked atomic.Bool
 }
 
@@ -259,12 +260,14 @@ func (m *clientMachine) writing(before map[string]any) prediction {
 		out.problem = true
 	case !m.owned || before == nil || m.pending:
 		out.problem = m.writes != serverDoes
-		// A claim taken now on a client that is there is given back by any
-		// failure, and one on a client that is not there and was never written
-		// by a refusal.
-		claimed, refused := !m.owned, m.writes == serverRefuses
-		released := claimed && (before != nil || refused) || before == nil && !m.written && refused
-		m.owned = !out.problem || !released
+		// A client that is there is claimed once written. One that is not is
+		// claimed before the write, and given back if the server refuses a
+		// resource that did not own it or never wrote it.
+		if before == nil {
+			m.owned = m.writes != serverRefuses || m.owned && m.written
+		} else {
+			m.owned = m.owned || !out.problem
+		}
 		if m.writes == serverDoes || m.writes == answerLost {
 			out.want, out.puts = m.wanted(), 1
 		}
@@ -297,7 +300,7 @@ func (m *clientMachine) RuleReconcile(ht hegel.TestCase) {
 		ht.Errorf("%d PUT and %d DELETE, want %d and %d", puts, deletes, p.puts, p.deletes)
 	}
 	if m.unmarked.Load() {
-		ht.Errorf("a PUT came before the finalizer")
+		ht.Errorf("a PUT made a client before the finalizer")
 	}
 	got := m.rig.fake.client(m.name)
 	// The server gives the identifier.
@@ -337,8 +340,8 @@ func (m *clientMachine) RuleReconcile(ht hegel.TestCase) {
 
 // From the plan: the server is written on a new generation, a changed client
 // secret or a missing client; a client the resource does not own is written and
-// deleted only if it asks to take it over; the finalizer is there before a
-// write; nothing is written without the feature and a ready replica; a refused
+// deleted only if it asks to take it over, and owned once that write succeeded;
+// the finalizer is there before the write that makes a client; nothing is written without the feature and a ready replica; a refused
 // or unanswered write or deletion is tried again.
 func TestPropertyClientSequences(t *testing.T) {
 	t.Parallel()
@@ -359,6 +362,9 @@ func TestPropertyClientSequences(t *testing.T) {
 			Data:   map[string][]byte{secretKey: []byte(m.secret)}}))
 		fake.do(func() {
 			fake.onPut = func() {
+				if _, there := fake.clients["apps/"+m.name]; there {
+					return
+				}
 				current := &v2alpha1.KeycloakOIDCClient{}
 				key := client.ObjectKey{Namespace: rig.namespace, Name: m.name}
 				if k8sClient.Get(context.Background(), key, current) != nil ||
