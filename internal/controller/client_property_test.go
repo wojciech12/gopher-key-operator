@@ -458,9 +458,9 @@ func drawClient(ht *hegel.T) map[string]any {
 
 // From the plan: the server gets every value the resource sets, the secret in
 // place of its reference, the resource's name as the ID, a disabled client
-// unless enabled, and no null, which it fails on. The secret is read only from
-// a Secret with the kind's label; one that cannot be read is an error, unless
-// the reference is optional.
+// unless enabled, and no null, which it fails on. A failed read and a value
+// that is not text are always errors. A Secret that is missing, lacks the
+// kind's label or lacks the key is one unless the reference is optional.
 func TestPropertyClientRepresentation(t *testing.T) {
 	t.Parallel()
 	namespace := testNamespace(t)
@@ -508,7 +508,6 @@ func TestPropertyClientRepresentation(t *testing.T) {
 		}
 
 		desired, err := oidcKind{}.desired(context.Background(), store, res)
-		// Only a Secret that is not there or lacks the key may be optional.
 		if referred && (found == secretNotText || found == secretUnreadable || found != secretFound && !optional) {
 			if err == nil {
 				ht.Fatalf("a secret that cannot be read (%s) gave %s", found, desired.body)
