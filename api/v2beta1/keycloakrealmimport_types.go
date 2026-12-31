@@ -18,7 +18,7 @@ package v2beta1
 
 import (
 	corev1 "k8s.io/api/core/v1"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	apiextensionsv1 "k8s.io/apiextensions-api/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -34,6 +34,7 @@ type KeycloakRealmImportSpec struct {
 	// The realm, as a Keycloak RealmRepresentation. Keep secrets out of it:
 	// write ${NAME} and name the Secret under placeholders.
 	// +required
+	// +kubebuilder:pruning:PreserveUnknownFields
 	Realm apiextensionsv1.JSON `json:"realm"`
 
 	// Values for the ${NAME} placeholders in the realm's strings, by NAME.

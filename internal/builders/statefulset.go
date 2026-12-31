@@ -202,7 +202,7 @@ func withMemory(list corev1.ResourceList, memory resource.Quantity) corev1.Resou
 		list = corev1.ResourceList{}
 	}
 	if _, ok := list[corev1.ResourceMemory]; !ok {
-		list[corev1.ResourceMemory] = memory.DeepCopy()
+		list[corev1.ResourceMemory] = memory
 	}
 	return list
 }
