@@ -66,6 +66,7 @@ const (
 	secretFound      = "found"
 	secretNotText    = "not text"
 	descriptionField = "description"
+	handMade         = "made by hand"
 )
 
 const clientSecret = "s3cret-of-the-client"
@@ -283,7 +284,7 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 	})
 
 	It("refuses a client it did not make, until asked to take it over", func() {
-		theirs := map[string]any{idField: webApp, descriptionField: "made by hand"}
+		theirs := map[string]any{idField: webApp, descriptionField: handMade}
 		fake.do(func() { fake.store("apps", theirs) })
 		create()
 		Expect(pass()).To(Equal(10 * time.Second))
@@ -294,7 +295,7 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		// Deleting the refused resource leaves their client.
 		remove()
 		Expect(gone()).To(BeTrue())
-		Expect(fake.client(webApp)).To(HaveKeyWithValue(descriptionField, "made by hand"))
+		Expect(fake.client(webApp)).To(HaveKeyWithValue(descriptionField, handMade))
 		Expect(fake.puts + fake.deletes).To(BeZero())
 
 		res = rig.resource(webApp)
@@ -434,11 +435,11 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 
 		fake.do(func() {
 			delete(fake.fail, "PUT")
-			fake.store("apps", map[string]any{idField: webApp, descriptionField: "made by hand"})
+			fake.store("apps", map[string]any{idField: webApp, descriptionField: handMade})
 		})
 		pass()
 		Expect(problem()).To(ContainSubstring("operator.keycloak.org/take-over"))
-		Expect(fake.client(webApp)).To(HaveKeyWithValue(descriptionField, "made by hand"))
+		Expect(fake.client(webApp)).To(HaveKeyWithValue(descriptionField, handMade))
 	})
 
 	// The server may have done the write, so the claim stays.
@@ -453,7 +454,7 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 	// The operator cannot take a claim back from a resource edited during the
 	// write, so a client that is there must not be claimed before it is written.
 	It("claims no client it could not take over, even when edited during the write", func() {
-		fake.do(func() { fake.store("apps", map[string]any{idField: webApp, descriptionField: "made by hand"}) })
+		fake.do(func() { fake.store("apps", map[string]any{idField: webApp, descriptionField: handMade}) })
 		res.Annotations = map[string]string{"operator.keycloak.org/take-over": trueValue}
 		create()
 		fake.onPut = func() {
