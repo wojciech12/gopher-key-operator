@@ -186,3 +186,21 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 		t.Fatalf("error %v, want the 307", err)
 	}
 }
+
+// From the plan: a client that exists is written only if the resource owns it or
+// takes it over, so an answer that names no client is no sign that there is none.
+func TestFoundClientWithoutAnIdentifierIsAnError(t *testing.T) {
+	echo := &echoServer{status: http.StatusOK, answer: []byte(`{"clientId":"client"}`)}
+	server := httptest.NewServer(echo)
+	defer server.Close()
+	api, err := SignIn(context.Background(), Server{URL: server.URL}, "operator", "s3cret")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	uuid, err := api.Find(context.Background(), "realm", "client")
+	want := "could not look up the client: the server's answer has no uuid"
+	if err == nil || err.Error() != want {
+		t.Fatalf("uuid %q and error %v, want %s", uuid, err, want)
+	}
+}

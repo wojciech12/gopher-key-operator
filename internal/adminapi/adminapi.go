@@ -129,6 +129,11 @@ func (a *API) Find(ctx context.Context, realm, clientID string) (string, error) 
 	case err != nil:
 		return "", fmt.Errorf("could not look up the client: %w", err)
 	}
+	// An answer without one must not read as no client: it would be written
+	// over without the take-over annotation.
+	if found.UUID == "" {
+		return "", errors.New("could not look up the client: the server's answer has no uuid")
+	}
 	return found.UUID, nil
 }
 

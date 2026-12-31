@@ -424,8 +424,8 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		Expect(res.Status.ObservedGeneration).To(BeNil())
 	})
 
-	// From the adversarial review: a claim on a client that was never written
-	// would let the resource overwrite and delete one made later by someone else.
+	// A claim on a client that was never written would let the resource
+	// overwrite and delete one made later by someone else.
 	It("gives up its claim when its first write is refused", func() {
 		fake.fail["PUT"] = failure{400, `{"error":"bad client"}`}
 		create()
@@ -470,6 +470,37 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 			Expect(slices.Compact(rig.dialed)).To(Equal([]string{"kc-service." + rig.namespace + ".svc:9443"}))
 			Expect(fake.calls).To(ContainElement("PUT /auth/admin/api/apps/clients/v2/web-app"))
 			Expect(fake.calls).To(ContainElement("POST /auth/realms/master/protocol/openid-connect/token"))
+		})
+
+		// A path written in the Keycloak is no secret, and hiding it would hide
+		// most refusals.
+		It("shows a refusal that has the letters of the path", func() {
+			fake.fail["PUT"] = failure{400, `{"error":"unauthorized_client"}`}
+			create()
+			pass()
+			Expect(problem()).To(ContainSubstring("unauthorized_client"))
+		})
+	})
+
+	Context("with an HTTP path from a Secret", func() {
+		BeforeEach(func() {
+			edit = func(kc *v2beta1.Keycloak) {
+				kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{{Name: "http-relative-path",
+					Secret: &corev1.SecretKeySelector{Name: "path", Key: keyField}}}
+			}
+		})
+		JustBeforeEach(func() {
+			Expect(k8sClient.Create(ctx, &corev1.Secret{Name: "path", Namespace: rig.namespace,
+				StringData: map[string]string{keyField: "/hidden-path/"}})).To(Succeed())
+			create()
+		})
+
+		It("calls the server there, and shows the path in no error", func() {
+			fake.fail["PUT"] = failure{400, `{"error":"nothing at /hidden-path"}`}
+			pass()
+			Expect(problem()).To(ContainSubstring("answered 400"))
+			Expect(problem()).NotTo(ContainSubstring("hidden-path"))
+			Expect(fake.calls).To(ContainElement("PUT /hidden-path/admin/api/apps/clients/v2/web-app"))
 		})
 	})
 

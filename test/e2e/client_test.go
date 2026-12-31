@@ -23,6 +23,7 @@ package e2e
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
@@ -36,7 +37,9 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -283,7 +286,11 @@ func describeClients() {
 		BeforeAll(func() {
 			// The throwaway PostgreSQL does not meet the restricted policy.
 			mustKubectl("label", "--overwrite", "namespace", namespace, "pod-security.kubernetes.io/enforce=baseline")
-			_, err := utils.Run(exec.Command("bash", "hack/kind/setup.sh"))
+			// The script takes no kubeconfig for granted; kind writes to the default one.
+			home, err := os.UserHomeDir()
+			Expect(err).NotTo(HaveOccurred())
+			kubeconfig := cmp.Or(os.Getenv("KUBECONFIG"), filepath.Join(home, ".kube", "config"))
+			_, err = utils.Run(exec.Command("env", "KUBECONFIG="+kubeconfig, "bash", "hack/kind/setup.sh"))
 			Expect(err).NotTo(HaveOccurred())
 
 			cert, key := clientCertificate()
@@ -387,7 +394,8 @@ func describeClients() {
 
 		It("cannot reach the server without its client certificate", func() {
 			patchKeycloak(`{"spec":{"admin":null}}`)
-			Eventually(func() string { return problem("web-app") }, 2*time.Minute).ShouldNot(BeEmpty())
+			Eventually(func() string { return problem("web-app") }, 2*time.Minute).Should(
+				ContainSubstring("certificate required"))
 			patchKeycloak(`{"spec":{"admin":{"tlsSecret":"real-client-tls"}}}`)
 			written("web-app")
 		})
@@ -406,14 +414,14 @@ func describeClients() {
 		})
 
 		It("refuses realm master and built-in client names", func() {
-			for _, manifest := range []string{
-				clientManifest("in-master", "master", redirect, ""),
-				clientManifest("admin-cli", clientRealm, redirect, ""),
+			for _, refused := range []struct{ manifest, message string }{
+				{clientManifest("in-master", "master", redirect, ""), "realm master is not allowed"},
+				{clientManifest("admin-cli", clientRealm, redirect, ""), "ID of a client built into Keycloak"},
 			} {
 				cmd := exec.Command("kubectl", "-n", namespace, "apply", "-f", "-")
-				cmd.Stdin = strings.NewReader(manifest)
+				cmd.Stdin = strings.NewReader(refused.manifest)
 				_, err := utils.Run(cmd)
-				Expect(err).To(HaveOccurred())
+				Expect(err).To(MatchError(ContainSubstring(refused.message)))
 			}
 		})
 
@@ -423,9 +431,23 @@ func describeClients() {
 			Expect(api.client(otherRealm, "elsewhere")).To(BeNil())
 			Expect(status("elsewhere", "{.metadata.finalizers}")).To(BeEmpty())
 
-			apply(clientManifest("with-roles", clientRealm, redirect, "    serviceAccountRoles: [offline_access]\n"))
-			Eventually(func() string { return problem("with-roles") }, time.Minute).ShouldNot(BeEmpty())
-			mustKubectl("delete", "keycloakoidcclient", "elsewhere", "with-roles", "--timeout=2m")
+			// A new service account starts with the realm's default role, which
+			// an account that may not map roles cannot take away.
+			serviceAccount := func(name, extra string) {
+				apply(strings.Replace(clientManifest(name, clientRealm, redirect, extra), "[STANDARD]",
+					"[SERVICE_ACCOUNT]", 1))
+			}
+			serviceAccount("no-roles", "")
+			serviceAccount("more-roles",
+				"    serviceAccountRoles: [default-roles-apps, offline_access]\n")
+			serviceAccount("default-role", "    serviceAccountRoles: [default-roles-apps]\n")
+			for _, name := range []string{"no-roles", "more-roles"} {
+				Eventually(func() string { return problem(name) }, time.Minute).Should(ContainSubstring("403"), name)
+				Expect(api.client(clientRealm, name)).To(BeNil())
+			}
+			written("default-role")
+			mustKubectl("delete", "keycloakoidcclient", "elsewhere", "no-roles", "more-roles", "default-role",
+				"--timeout=2m")
 		})
 
 		It("keeps a resource while the server refuses the deletion, then deletes the client", func() {

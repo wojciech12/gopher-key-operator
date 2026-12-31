@@ -45,7 +45,8 @@ type fakeKeycloak struct {
 	// clients holds each client by realm and ID, as "realm/id".
 	clients map[string]map[string]any
 	made    int
-	// writes counts the PUT and DELETE requests answered with success.
+	// puts and deletes count the PUT and DELETE requests carried out, also
+	// those whose answer is lost.
 	puts, deletes int
 	// calls holds "METHOD path" of every request.
 	calls []string

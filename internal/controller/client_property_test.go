@@ -259,8 +259,12 @@ func (m *clientMachine) writing(before map[string]any) prediction {
 		out.problem = true
 	case !m.owned || before == nil || m.pending:
 		out.problem = m.writes != serverDoes
-		// A refused first write of a client that is not there claims nothing.
-		m.owned = m.writes != serverRefuses || before != nil || m.written
+		// A claim taken now on a client that is there is given back by any
+		// failure, and one on a client that is not there and was never written
+		// by a refusal.
+		claimed, refused := !m.owned, m.writes == serverRefuses
+		released := claimed && (before != nil || refused) || before == nil && !m.written && refused
+		m.owned = !out.problem || !released
 		if m.writes == serverDoes || m.writes == answerLost {
 			out.want, out.puts = m.wanted(), 1
 		}

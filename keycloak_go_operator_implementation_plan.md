@@ -51,7 +51,7 @@ The other 11 of the official 31 fields are not supported: `automountServiceAccou
 
 The CRD does not define them. A manifest that uses one is refused by `kubectl`. An API client without strict field checking is accepted, and the server drops the field before the operator sees it. Either way the operator ignores it.
 
-Upstream example manifests are therefore not applied unmodified. For example, the official example uses `proxy`, which is supported, and the `v2alpha1` API version, which is not.
+Upstream example manifests are therefore not applied unmodified. For example, the official example uses `proxy`, which is supported, and the `v2alpha1` API version of `Keycloak`, which is not.
 
 ## 3. Roadmap
 

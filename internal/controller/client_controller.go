@@ -176,9 +176,13 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 	}
 	saved, err := api.Put(ctx, realm, id, desired.body, desired.secret)
 	if err != nil {
-		// A client that was refused and never written is not the resource's:
-		// one made later by someone else must not be overwritten or deleted.
-		if uuid == "" && observed == nil && adminapi.Answered(err) {
+		// A claim on a client the resource never wrote would let it overwrite
+		// and delete someone else's. One taken in this pass on a client that
+		// exists goes whatever failed, as the next pass can take it again. On a
+		// new client it goes only if the server refused, as the write may
+		// otherwise have made the client.
+		refused := adminapi.Answered(err)
+		if !owned && (uuid != "" || refused) || uuid == "" && observed == nil && refused {
 			return "", errors.Join(err, r.release(ctx, res))
 		}
 		return "", err
@@ -230,13 +234,13 @@ func (r clientReconciler) connect(ctx context.Context, kc *v2beta1.Keycloak) (*a
 	}
 
 	server := adminapi.Server{Dial: r.dial}
-	relativePath, err := r.relativePath(ctx, kc)
+	relativePath, private, err := r.relativePath(ctx, kc)
 	if err != nil {
 		return nil, err
 	}
 	var https bool
 	server.URL, https = builders.ServiceURL(kc, relativePath)
-	server.Private = []string{strings.Trim(relativePath, "/")}
+	server.Private = private
 	if https {
 		name := *kc.Spec.HTTP.TLSSecret
 		data, err := r.secretData(ctx, kc.Namespace, name, corev1.TLSCertKey)
@@ -264,20 +268,24 @@ func (r clientReconciler) connect(ctx context.Context, kc *v2beta1.Keycloak) (*a
 	return adminapi.SignIn(ctx, server, string(account[0]), string(account[1]))
 }
 
-// relativePath returns the path the server is served under, or "".
-func (r clientReconciler) relativePath(ctx context.Context, kc *v2beta1.Keycloak) (string, error) {
+// relativePath returns the path the server is served under, or "", and what of
+// it comes from a Secret.
+func (r clientReconciler) relativePath(ctx context.Context, kc *v2beta1.Keycloak) (string, []string, error) {
 	secrets := map[builders.SecretKey]string{}
+	var private []string
 	for _, o := range kc.Spec.AdditionalOptions {
 		if o.Name != builders.HTTPPathOption || o.Secret == nil || o.Value != nil {
 			continue
 		}
 		data, err := r.secretData(ctx, kc.Namespace, o.Secret.Name, o.Secret.Key)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		secrets[builders.SecretKey{Name: o.Secret.Name, Key: o.Secret.Key}] = string(data[0])
+		private = append(private, strings.Trim(string(data[0]), "/"))
 	}
-	return builders.RelativePath(kc, secrets)
+	path, err := builders.RelativePath(kc, secrets)
+	return path, private, err
 }
 
 // secretData returns the values of the keys, all of which the Secret must have.
