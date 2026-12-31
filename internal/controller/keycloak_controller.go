@@ -168,6 +168,15 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 	if client.IgnoreNotFound(err) != nil {
 		return seen, err
 	}
+	// While the settings are unknown the live hash stays, so that a deleted
+	// object rolls like any change and does not stop every server.
+	if desired.Annotations[cacheAnnotation] == "" {
+		if hash, ok := live.Annotations[cacheAnnotation]; ok {
+			desired.Annotations[cacheAnnotation] = hash
+		} else {
+			delete(desired.Annotations, cacheAnnotation)
+		}
+	}
 	pods := &corev1.PodList{}
 	if listErr := r.List(ctx, pods, client.InNamespace(kc.Namespace), client.MatchingLabels(builders.InstanceLabels(kc))); listErr != nil {
 		return seen, listErr

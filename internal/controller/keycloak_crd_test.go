@@ -101,8 +101,8 @@ networkPolicy: {enabled: true}
 update: {strategy: RecreateOnImageChange}`)))
 	})
 
-	// The review of steps 0 to 4: such an image stopped the running server and
-	// then failed to start.
+	// Plan step 3: image is one word. Another value would stop the running
+	// server and then fail to start.
 	It("refuses an empty or padded image", func() {
 		for i, image := range []string{`""`, `" "`, `" keycloak:one"`, `"keycloak:one "`} {
 			_, err := create("bad-image-"+strconv.Itoa(i), `

@@ -344,7 +344,8 @@ type NetworkPolicySpec struct {
 type UpdateStrategy string
 
 // RecreateOnImageChange stops all old pods before new ones start when the
-// image changes. It is the only strategy this operator accepts.
+// image changes. It is the only strategy this operator accepts. A change of the
+// cache settings stops them too.
 const RecreateOnImageChange UpdateStrategy = "RecreateOnImageChange"
 
 // UpdateSpec configures updates.

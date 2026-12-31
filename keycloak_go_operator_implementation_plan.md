@@ -127,7 +127,7 @@ Exit: a `Keycloak` with Postgres and TLS in `kind` brings up ready pods, exposes
 
 * Until this step, a changed image is not rolled out. The StatefulSet keeps the old image, and `HasErrors` reports that the change was not applied.
 * `update` accepts only `RecreateOnImageChange`. The operator scales the StatefulSet to zero, waits until no old pod runs, then sets the new image and scales up. The `RecreateUpdateUsed` condition shows that this path ran. Other values are refused by the CRD.
-* A change of the cache settings stops all old pods first, like an image change: servers that differ in them may not find each other. The settings are the server container's `KC_CACHE` variables, whether they come from `cache`, `additionalOptions` or the pod template, and the volume that holds the cache file, with the content of the Secrets and ConfigMaps behind both. Settings in the container's arguments or in `JAVA_OPTS` variables are not covered. The annotation `operator.keycloak.org/cache-hash` records them. A StatefulSet without it is not stopped.
+* A change of the cache settings stops all old pods first, like an image change: servers that differ in them may not find each other. The settings are the server container's `KC_CACHE` variables, whether they come from `cache`, `additionalOptions` or the pod template, and the volume that holds the cache file, with the content of the Secrets and ConfigMaps behind both. Settings in the container's arguments or in `JAVA_OPTS` variables are not covered. The annotation `operator.keycloak.org/cache-hash` records them. A StatefulSet without it is not stopped. While a required object or key behind them is missing, the settings are unknown and the annotation stays, so a deleted object does not stop every server.
 * No pod is started while old ones are left, also when the StatefulSet is gone or the `Keycloak` was deleted and made again.
 * A pod that restarts after a Secret or ConfigMap changed, but before the operator read it, gets the new content. The operator cannot prevent this.
 * `Auto` is not supported. It would need an extra update Job, which the plan does not define.
@@ -177,6 +177,7 @@ Properties by step:
 | 3 | 3: secret rotation | Changing bytes of a referenced TLS or database Secret or ConfigMap changes the hash in the pod template. Changing an unreferenced Secret in the same namespace does not. |
 | 3 | 4: pause | While `operator.keycloak.org/pause` is `"true"`, any sequence of spec changes leaves child resources unchanged. After unpausing, the operator settles on the desired state, with the admin Secret and update annotations ignored. |
 | 3 | Suite C | Stateful sequence in envtest: `Create`, `RotateDBSecret`, `Scale`, `Pause`, `MutateHostname`, `Unpause`. |
+| 4 | Suite C: no mixed pods | With the test also playing the StatefulSet controller, no order of user, operator and pod events runs pods of two images or two cache settings together. |
 | 5 | Suite C | Adds `ImportRealm`. |
 
 ## 5. Check against the official operator

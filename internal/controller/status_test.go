@@ -96,8 +96,8 @@ func TestStatusFollowsTheOfficialAggregator(t *testing.T) {
 	}
 }
 
-// The review of steps 0 to 4: the status says why a pod does not start, and
-// never what a server logged.
+// Plan step 3: the status says why a pod does not start, and never what a
+// server logged.
 func TestStatusNamesWhyPodsDoNotStart(t *testing.T) {
 	waiting := func(reason, message string) []corev1.ContainerStatus {
 		return []corev1.ContainerStatus{{State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}}
