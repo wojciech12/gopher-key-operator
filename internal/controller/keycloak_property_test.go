@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -37,12 +38,19 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
 )
 
 const cases = 1000
+
+// The edits of a state machine that are named more than once.
+const (
+	imageEdit  = "image"
+	secretEdit = "secret"
+)
 
 var drawnKeycloaks atomic.Int64
 
@@ -53,10 +61,30 @@ type referencedObject struct {
 	configMap  bool
 	name       string
 	referenced bool
+	// required says that the pod cannot start without it.
+	required bool
+}
+
+func (o referencedObject) is(other referencedObject) bool {
+	return o.configMap == other.configMap && o.name == other.name
 }
 
 func drawName(ht *hegel.T, names ...string) string {
 	return hegel.Draw(ht, hegel.SampledFrom(names))
+}
+
+// drawnObjects collects what a spec refers to. A name referred to twice is
+// required if either use is.
+type drawnObjects []referencedObject
+
+func (objects *drawnObjects) refer(configMap bool, name string, optional *bool) string {
+	o := referencedObject{configMap: configMap, name: name, referenced: true, required: optional == nil || !*optional}
+	if at := slices.IndexFunc(*objects, o.is); at >= 0 {
+		(*objects)[at].required = (*objects)[at].required || o.required
+	} else {
+		*objects = append(*objects, o)
+	}
+	return name
 }
 
 // drawSpec draws a spec the API server accepts, with Secrets and ConfigMaps
@@ -64,13 +92,9 @@ func drawName(ht *hegel.T, names ...string) string {
 func drawSpec(ht *hegel.T, prefix string) (v2beta1.KeycloakSpec, []referencedObject) {
 	set := func() bool { return hegel.Draw(ht, hegel.Booleans()) }
 	var spec v2beta1.KeycloakSpec
-	var objects []referencedObject
-	refer := func(configMap bool, name string) string {
-		o := referencedObject{configMap: configMap, name: prefix + name, referenced: true}
-		if !slices.Contains(objects, o) {
-			objects = append(objects, o)
-		}
-		return o.name
+	var objects drawnObjects
+	refer := func(configMap bool, name string, optional *bool) string {
+		return objects.refer(configMap, prefix+name, optional)
 	}
 	optional := func() *bool {
 		if !set() {
@@ -79,7 +103,8 @@ func drawSpec(ht *hegel.T, prefix string) (v2beta1.KeycloakSpec, []referencedObj
 		return new(set())
 	}
 	selector := func(secret, key string) *corev1.SecretKeySelector {
-		return &corev1.SecretKeySelector{Name: refer(false, secret), Key: key}
+		o := optional()
+		return &corev1.SecretKeySelector{Name: refer(false, secret, o), Key: key, Optional: o}
 	}
 
 	if set() {
@@ -88,7 +113,7 @@ func drawSpec(ht *hegel.T, prefix string) (v2beta1.KeycloakSpec, []referencedObj
 	if set() {
 		h := &v2beta1.HTTPSpec{}
 		if set() {
-			h.TLSSecret = new(refer(false, "tls"))
+			h.TLSSecret = new(refer(false, "tls", nil))
 		}
 		if set() {
 			h.HTTPEnabled = new(set())
@@ -104,7 +129,7 @@ func drawSpec(ht *hegel.T, prefix string) (v2beta1.KeycloakSpec, []referencedObj
 			Vendor:         new("postgres"),
 			Host:           new(drawName(ht, "postgres", "postgres-ha")),
 			UsernameSecret: selector(drawName(ht, "db", "shared"), "username"),
-			PasswordSecret: selector("db", "password"),
+			PasswordSecret: selector("db", corev1.BasicAuthPasswordKey),
 		}
 	}
 	if set() {
@@ -127,15 +152,18 @@ func drawSpec(ht *hegel.T, prefix string) (v2beta1.KeycloakSpec, []referencedObj
 	if set() {
 		spec.Truststores = map[string]v2beta1.Truststore{}
 		if set() {
-			spec.Truststores["one"] = v2beta1.Truststore{Secret: &v2beta1.TruststoreSource{Name: refer(false, "trust"), Optional: optional()}}
+			o := optional()
+			spec.Truststores["one"] = v2beta1.Truststore{Secret: &v2beta1.TruststoreSource{Name: refer(false, "trust", o), Optional: o}}
 		}
 		if set() {
-			spec.Truststores["two"] = v2beta1.Truststore{ConfigMap: &v2beta1.TruststoreSource{Name: refer(true, "ca"), Optional: optional()}}
+			o := optional()
+			spec.Truststores["two"] = v2beta1.Truststore{ConfigMap: &v2beta1.TruststoreSource{Name: refer(true, "ca", o), Optional: o}}
 		}
 	}
 	if set() {
+		o := optional()
 		spec.Cache = &v2beta1.CacheSpec{ConfigMapFile: &corev1.ConfigMapKeySelector{
-			Name: refer(true, "cache"), Key: "cache.xml", Optional: optional(),
+			Name: refer(true, "cache", o), Key: "cache.xml", Optional: o,
 		}}
 	}
 	if set() {
@@ -162,16 +190,16 @@ func drawSpec(ht *hegel.T, prefix string) (v2beta1.KeycloakSpec, []referencedObj
 	if set() {
 		spec.BootstrapAdmin = &v2beta1.BootstrapAdminSpec{}
 		if set() {
-			spec.BootstrapAdmin.User = &v2beta1.BootstrapAdminUser{Secret: new(refer(false, "admin-user"))}
+			spec.BootstrapAdmin.User = &v2beta1.BootstrapAdminUser{Secret: new(refer(false, "admin-user", nil))}
 		}
 		if set() {
-			spec.BootstrapAdmin.Service = &v2beta1.BootstrapAdminService{Secret: new(refer(false, "admin-service"))}
+			spec.BootstrapAdmin.Service = &v2beta1.BootstrapAdminService{Secret: new(refer(false, "admin-service", nil))}
 		}
 	}
 	if set() {
 		spec.Unsupported = &v2beta1.UnsupportedSpec{PodTemplate: &corev1.PodTemplateSpec{Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Env: []corev1.EnvVar{{
-				Name: "EXTRA", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: selector("template", "password")},
+				Name: "EXTRA", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: selector("template", corev1.BasicAuthPasswordKey)},
 			}}}},
 		}}}
 	}
@@ -188,7 +216,7 @@ func drawSpec(ht *hegel.T, prefix string) (v2beta1.KeycloakSpec, []referencedObj
 func missing(known, more []referencedObject) []referencedObject {
 	var out []referencedObject
 	for _, o := range more {
-		if !slices.Contains(known, o) {
+		if !slices.ContainsFunc(known, o.is) {
 			out = append(out, o)
 		}
 	}
@@ -226,10 +254,10 @@ func (c *cluster) key(name string) client.ObjectKey {
 func (c *cluster) createObjects(objects []referencedObject) {
 	// Every key any option may ask for, so that nothing is left unbuildable.
 	data := map[string]string{
-		"username": "keycloak", "password": firstPassword, "cache.xml": "<infinispan/>",
+		"username": "keycloak", corev1.BasicAuthPasswordKey: firstPassword, "cache.xml": "<infinispan/>",
 		metricsOption: trueValue, logLevelOption: "info", relativePathOption: relativePath,
 		"tls.crt": "certificate", "tls.key": "key",
-		"client-id": "operator", "client-secret": "secret",
+		"client-id": "operator", "client-secret": secretEdit,
 	}
 	for _, o := range objects {
 		if o.configMap {
@@ -254,6 +282,114 @@ func (c *cluster) reconcile() {
 	_, err := reconcileKeycloak(c.reconciler, c.kc)
 	c.must(err)
 	c.must(k8sClient.Get(context.Background(), client.ObjectKeyFromObject(c.kc), c.kc))
+}
+
+// flaky fails one request of a pass, as an API server can at any moment.
+type flaky struct {
+	client.Client
+	// left counts down to the request that fails.
+	left   int
+	failed bool
+	// after lets a failing write reach the server first, as a timeout can.
+	after bool
+	// reports says that the pass could still write why it failed.
+	reports bool
+	// applied says that the pass got as far as writing the StatefulSet.
+	applied bool
+}
+
+func (f *flaky) fail() error {
+	if f.left--; f.left != 0 {
+		return nil
+	}
+	f.failed = true
+	return apierrors.NewServiceUnavailable("drawn failure")
+}
+
+// write makes the request unless it fails before it gets there.
+func (f *flaky) write(request func() error) error {
+	err := f.fail()
+	if err != nil && !f.after {
+		return err
+	}
+	if got := request(); err == nil {
+		return got
+	}
+	return err
+}
+
+func (f *flaky) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if err := f.fail(); err != nil {
+		return err
+	}
+	return f.Client.Get(ctx, key, obj, opts...)
+}
+
+func (f *flaky) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if err := f.fail(); err != nil {
+		return err
+	}
+	return f.Client.List(ctx, list, opts...)
+}
+
+func (f *flaky) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	return f.write(func() error { return f.Client.Create(ctx, obj, opts...) })
+}
+
+func (f *flaky) Delete(ctx context.Context, obj client.Object, opts ...client.DeleteOption) error {
+	if err := f.fail(); err != nil {
+		return err
+	}
+	return f.Client.Delete(ctx, obj, opts...)
+}
+
+func (f *flaky) Apply(ctx context.Context, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+	return f.write(func() error {
+		err := f.Client.Apply(ctx, obj, opts...)
+		// The StatefulSet is the first object a pass applies.
+		f.applied = f.applied || err == nil
+		return err
+	})
+}
+
+func (f *flaky) Status() client.SubResourceWriter {
+	return flakyStatus{f.Client.Status(), f}
+}
+
+type flakyStatus struct {
+	client.SubResourceWriter
+	f *flaky
+}
+
+func (s flakyStatus) Update(ctx context.Context, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+	s.f.reports = false
+	return s.f.write(func() error { return s.SubResourceWriter.Update(ctx, obj, opts...) })
+}
+
+// failingPass runs a pass in which the request of a drawn number fails, if it
+// makes that many. Such a pass must end in an error, to be tried again.
+func (c *cluster) failingPass() *flaky {
+	// The longest pass makes about 30 requests. The first reads the Keycloak,
+	// and without it there is no status to write.
+	n := hegel.Draw(c.ht, hegel.Integers(1, 32))
+	f := &flaky{Client: k8sClient, left: n, after: hegel.Draw(c.ht, hegel.Booleans()), reports: n > 1}
+	r := *c.reconciler
+	r.Client = f
+	c.ht.Note(fmt.Sprintf("request %d of a pass fails, after it arrived: %t", n, f.after))
+	_, err := reconcileKeycloak(&r, c.kc)
+	if f.failed && err == nil {
+		c.ht.Errorf("a pass with a failed request ended without an error")
+	}
+	// Idempotence draws specs whose probes cannot be built.
+	if !f.failed && err != nil && !strings.Contains(err.Error(), "decides where the probes go") {
+		c.must(err)
+	}
+	c.must(k8sClient.Get(context.Background(), client.ObjectKeyFromObject(c.kc), c.kc))
+	paused := c.kc.Annotations[v2beta1.PauseAnnotation] != ""
+	if f.failed && f.reports && !paused && !isTrue(c.kc.Status.Conditions, v2beta1.ConditionHasErrors) {
+		c.ht.Errorf("the status does not show why the pass failed: %v", c.kc.Status.Conditions)
+	}
+	return f
 }
 
 // change updates the Keycloak as a user would.
@@ -330,8 +466,91 @@ func testNamespace(t *testing.T) string {
 	return namespace
 }
 
+// drawAbsent draws which of the objects nobody has created.
+func drawAbsent(ht *hegel.T, objects []referencedObject) []referencedObject {
+	var absent []referencedObject
+	for _, o := range objects {
+		if hegel.Draw(ht, hegel.Integers(0, 3)) == 0 {
+			absent = append(absent, o)
+		}
+	}
+	return absent
+}
+
+// passWithout runs a pass while the absent objects are not there. It fails only
+// when the probes are built from one of them; otherwise the status names those
+// the pod cannot start without, and no optional one. objects is what the spec
+// refers to.
+func (c *cluster) passWithout(objects, absent []referencedObject) {
+	_, err := reconcileKeycloak(c.reconciler, c.kc)
+	c.must(k8sClient.Get(context.Background(), client.ObjectKeyFromObject(c.kc), c.kc))
+
+	lost := slices.ContainsFunc(probeSecrets(c.kc.Spec), func(name string) bool {
+		return slices.ContainsFunc(absent, referencedObject{name: name}.is)
+	})
+	if lost {
+		// An optional reference may or may not stop the probes being built.
+		optional := slices.ContainsFunc(c.kc.Spec.AdditionalOptions, func(o v2beta1.ValueOrSecret) bool {
+			return o.Name == relativePathOption && o.Secret != nil && isSet(o.Secret.Optional)
+		})
+		if err == nil && !optional {
+			c.ht.Errorf("built probes without the Secret their path is read from")
+		}
+		if err != nil {
+			return
+		}
+	}
+	c.must(err)
+	if isTrue(c.kc.Status.Conditions, v2beta1.ConditionHasErrors) {
+		c.ht.Errorf("a missing object is reported as an error: %v", c.kc.Status.Conditions)
+	}
+
+	var want []string
+	for _, kind := range []struct {
+		configMap bool
+		name      string
+	}{{true, "ConfigMaps"}, {false, "Secrets"}} {
+		var names []string
+		for _, o := range objects {
+			if o.configMap == kind.configMap && o.required && slices.ContainsFunc(absent, o.is) {
+				names = append(names, o.name)
+			}
+		}
+		slices.Sort(names)
+		if len(names) > 0 {
+			want = append(want, "warning: The following "+kind.name+" are missing: "+strings.Join(names, ", "))
+		}
+	}
+	var got []string
+	for _, condition := range c.kc.Status.Conditions {
+		if condition.Type != v2beta1.ConditionHasErrors {
+			continue
+		}
+		for line := range strings.SplitSeq(message(condition), "\n") {
+			if strings.Contains(line, " are missing: ") {
+				got = append(got, line)
+			}
+		}
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		c.ht.Errorf("warnings about missing objects (-want +got):\n%s", diff)
+	}
+}
+
+// probeSecrets returns the names of the Secrets the probes are built from.
+func probeSecrets(spec v2beta1.KeycloakSpec) []string {
+	var names []string
+	for _, o := range spec.AdditionalOptions {
+		if o.Name == relativePathOption && o.Secret != nil {
+			names = append(names, o.Secret.Name)
+		}
+	}
+	return names
+}
+
 // Property 1: reconciling twice with no change does not change any child
-// resource.
+// resource. That holds with Secrets and ConfigMaps missing, and after a pass in
+// which a request failed.
 func TestPropertyIdempotence(t *testing.T) {
 	t.Parallel()
 	namespace := testNamespace(t)
@@ -339,27 +558,41 @@ func TestPropertyIdempotence(t *testing.T) {
 		c := newCluster(ht, namespace)
 		spec, objects := drawSpec(ht, c.prefix)
 		c.kc.Spec = spec
-		c.createObjects(objects)
+		absent := drawAbsent(ht, objects)
+		c.createObjects(missing(absent, objects))
 		c.must(k8sClient.Create(context.Background(), c.kc))
 
-		c.reconcile()
+		if hegel.Draw(ht, hegel.Booleans()) {
+			c.failingPass()
+		}
+		c.passWithout(objects, absent)
 		if hegel.Draw(ht, hegel.Booleans()) {
 			next, more := drawSpec(ht, c.prefix)
-			c.createObjects(missing(objects, more))
+			c.createObjects(missing(objects, missing(absent, more)))
 			c.change(func(kc *v2beta1.Keycloak) { kc.Spec = next })
-			c.reconcile()
+			if hegel.Draw(ht, hegel.Booleans()) {
+				c.failingPass()
+			}
+			// Those the first spec did not name were created just now.
+			c.passWithout(more, absent)
+			objects = more
 		}
-		if hegel.Draw(ht, hegel.Booleans()) {
+		if _, made := c.children()["statefulset"]; made && hegel.Draw(ht, hegel.Booleans()) {
 			c.report(hegel.Draw(ht, hegel.Integers[int32](0, 3)), drawName(ht, "a", "b"))
-			c.reconcile()
+			c.passWithout(objects, absent)
 		}
 		first, written := versions(c.children()), c.kc.ResourceVersion
-		c.reconcile()
+		c.passWithout(objects, absent)
 		if diff := cmp.Diff(first, versions(c.children())); diff != "" {
 			ht.Fatalf("the second pass changed children (-first +second):\n%s", diff)
 		}
 		if c.kc.ResourceVersion != written {
 			ht.Fatalf("the second pass wrote the Keycloak again: %#v", c.kc.Status)
+		}
+		// A failed request is no reason to change what is settled.
+		c.failingPass()
+		if diff := cmp.Diff(first, versions(c.children())); diff != "" {
+			ht.Fatalf("a failing pass changed children (-settled +after):\n%s", diff)
 		}
 	}, hegel.WithTestCases(cases))
 }
@@ -423,8 +656,9 @@ func (c *cluster) mutate(target referencedObject) {
 	c.must(k8sClient.Update(ctx, object))
 }
 
-// Property 3: changing bytes of a referenced Secret or ConfigMap changes the
-// hash in the pod template. Changing an unreferenced one does not.
+// Property 3: changing bytes of a referenced Secret or ConfigMap, or creating a
+// missing one, changes the hash in the pod template. Doing so to an
+// unreferenced one does not.
 func TestPropertySecretRotation(t *testing.T) {
 	t.Parallel()
 	namespace := testNamespace(t)
@@ -433,7 +667,10 @@ func TestPropertySecretRotation(t *testing.T) {
 		spec, objects := drawSpec(ht, c.prefix)
 		c.kc.Spec = spec
 		bystanders := []referencedObject{{name: c.prefix + "bystander"}, {configMap: true, name: c.prefix + "bystander"}}
-		c.createObjects(append(slices.Clone(objects), bystanders...))
+		// The probes cannot be built without the Secret their path is read from.
+		absent := slices.DeleteFunc(drawAbsent(ht, append(slices.Clone(objects), bystanders...)),
+			func(o referencedObject) bool { return slices.Contains(probeSecrets(spec), o.name) })
+		c.createObjects(missing(absent, append(slices.Clone(objects), bystanders...)))
 		c.must(k8sClient.Create(context.Background(), c.kc))
 		c.reconcile()
 		// The admin Secret is the operator's own, and the server reads it too. A
@@ -444,11 +681,20 @@ func TestPropertySecretRotation(t *testing.T) {
 
 		target := hegel.Draw(ht, hegel.SampledFrom(append(objects, bystanders...)))
 		before := c.children()["statefulset"].(*appsv1.StatefulSet)
-		c.mutate(target)
+		if slices.ContainsFunc(absent, target.is) {
+			c.createObjects([]referencedObject{target})
+		} else {
+			c.mutate(target)
+		}
 		c.reconcile()
 		after := c.children()["statefulset"].(*appsv1.StatefulSet)
 
-		changed := !maps.Equal(before.Spec.Template.Annotations, after.Spec.Template.Annotations)
+		// The other annotations can change for their own reasons.
+		hashes := func(sts *appsv1.StatefulSet) [2]string {
+			annotations := sts.Spec.Template.Annotations
+			return [2]string{annotations[secretHashAnnotation], annotations[configMapHashAnnotation]}
+		}
+		changed := hashes(before) != hashes(after)
 		if changed != target.referenced {
 			ht.Fatalf("referenced: %t, pod template hashes changed: %t\nbefore %v\nafter  %v",
 				target.referenced, changed, before.Spec.Template.Annotations, after.Spec.Template.Annotations)
@@ -596,7 +842,9 @@ type keycloakMachine struct {
 	created, paused bool
 	instances       int32
 	hostname        string
-	password        string
+	image           string
+	// password is "" while the database Secret is missing.
+	password string
 	// seen is the model when the operator last reconciled unpaused.
 	seen struct {
 		instances int32
@@ -613,9 +861,10 @@ func (m *keycloakMachine) RuleCreate(ht hegel.TestCase) {
 	ht.Assume(!m.created)
 	m.c.kc.Spec = v2beta1.KeycloakSpec{
 		Instances: new(m.instances),
+		Image:     new(m.image),
 		Hostname:  &v2beta1.HostnameSpec{Hostname: new(m.hostname)},
 		DB: &v2beta1.DatabaseSpec{Vendor: new("postgres"), PasswordSecret: &corev1.SecretKeySelector{
-			Name: m.c.prefix + "db", Key: "password",
+			Name: m.c.prefix + "db", Key: corev1.BasicAuthPasswordKey,
 		}},
 	}
 	if m.paused {
@@ -626,11 +875,53 @@ func (m *keycloakMachine) RuleCreate(ht hegel.TestCase) {
 }
 
 func (m *keycloakMachine) RuleRotateDBSecret(ht hegel.TestCase) {
+	if m.password == "" {
+		// The same keys as before, so that one password reads as one content.
+		m.c.createObjects([]referencedObject{{name: m.c.prefix + "db"}})
+	}
 	m.password = hegel.Draw(ht, hegel.SampledFrom([]string{firstPassword, "second", "third"}))
 	secret := &corev1.Secret{}
 	m.c.must(k8sClient.Get(context.Background(), m.c.key(m.c.prefix+"db"), secret))
-	secret.Data["password"] = []byte(m.password)
+	secret.Data[corev1.BasicAuthPasswordKey] = []byte(m.password)
 	m.c.must(k8sClient.Update(context.Background(), secret))
+}
+
+func (m *keycloakMachine) RuleDeleteDBSecret(ht hegel.TestCase) {
+	ht.Assume(m.password != "")
+	m.password = ""
+	m.c.must(k8sClient.Delete(context.Background(),
+		&corev1.Secret{Name: m.c.prefix + "db", Namespace: m.c.kc.Namespace}))
+}
+
+func (m *keycloakMachine) RuleChangeImage(ht hegel.TestCase) {
+	ht.Assume(m.created)
+	m.image = hegel.Draw(ht, hegel.SampledFrom([]string{imageOne, imageTwo}))
+	m.c.change(func(kc *v2beta1.Keycloak) { kc.Spec.Image = new(m.image) })
+}
+
+// RuleStopped plays the StatefulSet controller once no pod is left.
+func (m *keycloakMachine) RuleStopped(ht hegel.TestCase) {
+	_, made := m.c.children()["statefulset"]
+	// Its write would read as a change made while paused.
+	ht.Assume(made && !m.paused)
+	m.c.report(0, "a")
+}
+
+func (m *keycloakMachine) RuleFailingPass(ht hegel.TestCase) {
+	ht.Assume(m.created)
+	m.c.ht = ht
+	// An edit first: after the invariant's pass there is nothing left to do.
+	switch hegel.Draw(ht, hegel.SampledFrom([]string{"scale", "hostname", imageEdit, secretEdit})) {
+	case "scale":
+		m.RuleScale(ht)
+	case "hostname":
+		m.RuleMutateHostname(ht)
+	case imageEdit:
+		m.RuleChangeImage(ht)
+	case secretEdit:
+		m.RuleRotateDBSecret(ht)
+	}
+	m.c.failingPass()
 }
 
 func (m *keycloakMachine) RuleScale(ht hegel.TestCase) {
@@ -657,12 +948,24 @@ func (m *keycloakMachine) RuleUnpause(ht hegel.TestCase) {
 	m.paused = false
 }
 
+// stateBeforePass returns the image the StatefulSet has, and whether it asks
+// for no pod and reports none.
+func (m *keycloakMachine) stateBeforePass() (image string, stopped bool) {
+	before, made := m.c.children()["statefulset"].(*appsv1.StatefulSet)
+	if !made {
+		return "", false
+	}
+	return before.Spec.Template.Spec.Containers[0].Image, *before.Spec.Replicas == 0 &&
+		before.Status.ObservedGeneration == before.Generation && before.Status.Replicas == 0
+}
+
 // InvariantModel reconciles after each rule and compares the cluster with the
 // model.
 func (m *keycloakMachine) InvariantModel(ht hegel.TestCase) {
 	if !m.created {
 		return
 	}
+	image, stopped := m.stateBeforePass()
 	m.c.reconcile()
 	children := m.c.children()
 	if m.paused {
@@ -675,8 +978,16 @@ func (m *keycloakMachine) InvariantModel(ht hegel.TestCase) {
 	m.frozen = versions(children)
 
 	sts := children["statefulset"].(*appsv1.StatefulSet)
-	if got := *sts.Spec.Replicas; got != m.seen.instances {
-		ht.Errorf("%d replicas, asked for %d", got, m.seen.instances)
+	// A new image waits until the old pods are reported gone.
+	want, replicas := m.image, m.seen.instances
+	if image != "" && image != m.image && !stopped {
+		want, replicas = image, 0
+	}
+	if got := sts.Spec.Template.Spec.Containers[0].Image; got != want {
+		ht.Errorf("image %s, want %s", got, want)
+	}
+	if got := *sts.Spec.Replicas; got != replicas {
+		ht.Errorf("%d replicas, want %d of %d asked for", got, replicas, m.seen.instances)
 	}
 	env := sts.Spec.Template.Spec.Containers[0].Env
 	if !slices.Contains(env, corev1.EnvVar{Name: "KC_HOSTNAME", Value: m.seen.hostname}) {
@@ -706,7 +1017,8 @@ func TestPropertyStatefulSequences(t *testing.T) {
 	namespace := testNamespace(t)
 	hegel.Test(t, func(ht *hegel.T) {
 		c := newCluster(ht, namespace)
-		m := &keycloakMachine{c: c, instances: 1, hostname: "a.example.com", password: firstPassword, hashes: map[string]string{}}
+		m := &keycloakMachine{c: c, instances: 1, hostname: "a.example.com", image: imageOne,
+			password: firstPassword, hashes: map[string]string{}}
 		c.createObjects([]referencedObject{{name: c.prefix + "db"}})
 		// Every step reconciles, in the invariant; without the option Hegel
 		// checks it only now and then.
@@ -892,8 +1204,8 @@ func (m *mixMachine) statefulSet() *appsv1.StatefulSet {
 }
 
 func (m *mixMachine) RuleChange(ht hegel.TestCase) {
-	switch hegel.Draw(ht, hegel.SampledFrom([]string{"image", "file", stackObject, "instances"})) {
-	case "image":
+	switch hegel.Draw(ht, hegel.SampledFrom([]string{imageEdit, "file", stackObject, "instances"})) {
+	case imageEdit:
 		m.want.image = hegel.Draw(ht, hegel.SampledFrom([]string{imageOne, imageTwo}))
 	case "file":
 		m.want.file = hegel.Draw(ht, hegel.SampledFrom([]string{noFile, fieldFile, templateFile, secretFile}))
@@ -969,6 +1281,17 @@ func (m *mixMachine) RuleReconcile(_ hegel.TestCase) {
 	paused := m.c.kc.Annotations[v2beta1.PauseAnnotation] != ""
 	m.c.reconcile()
 	if !paused {
+		m.seen, m.seenContent, m.unseen = m.want, maps.Clone(m.content), false
+	}
+}
+
+// RuleFailingReconcile is a change and a pass over it cut short. What the pass
+// wrote before stays.
+func (m *mixMachine) RuleFailingReconcile(ht hegel.TestCase) {
+	m.RuleChange(ht)
+	paused := m.c.kc.Annotations[v2beta1.PauseAnnotation] != ""
+	m.c.ht = ht
+	if f := m.c.failingPass(); f.applied && !paused {
 		m.seen, m.seenContent, m.unseen = m.want, maps.Clone(m.content), false
 	}
 }
