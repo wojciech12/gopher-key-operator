@@ -34,6 +34,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
+	k8skeycloakorgv2alpha1 "github.com/wojciech12/gopher-key-operator/api/v2alpha1"
 	k8skeycloakorgv2beta1 "github.com/wojciech12/gopher-key-operator/api/v2beta1"
 	// +kubebuilder:scaffold:imports
 )
@@ -82,6 +83,10 @@ func runWithEnvtest(m *testing.M) int {
 	defer cancel()
 
 	if err := k8skeycloakorgv2beta1.AddToScheme(scheme.Scheme); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := k8skeycloakorgv2alpha1.AddToScheme(scheme.Scheme); err != nil {
 		log.Fatal(err)
 	}
 

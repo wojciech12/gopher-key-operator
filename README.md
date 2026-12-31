@@ -21,6 +21,40 @@ has a ready replica. See [the sample](config/samples/v2beta1_keycloakrealmimport
 * An import that is running when an image update starts is not stopped, and keeps the old image. Wait for `Done`
   before changing the image.
 
+## Declaring a client
+
+A `KeycloakOIDCClient` keeps one OpenID Connect client in a realm of a `Keycloak` in the same namespace. Its name
+is the client's ID, and its fields are those of the official operator. See
+[the sample](config/samples/v2alpha1_keycloakoidcclient.yaml).
+
+The server needs:
+
+* the feature `client-admin-api:v2` or `preview`. Keycloak's Client Admin API v2, which the operator calls, is a
+  preview in Keycloak 26.8.4 and may change in a later release;
+* a Secret `<keycloak name>-admin` with `client-id` and `client-secret` of a service account in realm `master`.
+  The account needs the client scope `kc-admin-api`. For a narrow account, give it only the role
+  `manage-clients` of the realm the clients are in (on the client `<realm>-realm` of realm `master`). Such an
+  account cannot give service account roles;
+* if `spec.networkPolicy` limits who reaches the HTTP or HTTPS port, a peer that admits the operator's pods.
+
+The operator accepts only the certificate in the server's `http.tlsSecret`. If the server asks for a client
+certificate, name a TLS Secret in `spec.admin.tlsSecret` of the `Keycloak`. With `https-client-auth: required`, also set
+`https-management-client-auth: none` in `additionalOptions`: the management port inherits the requirement, and the
+probes of the kubelet have no certificate.
+
+* `realm` is printable ASCII and not `master`.
+* A client secret is read from a Secret with the label `operator.keycloak.org/kind: KeycloakOIDCClient`.
+* The server is written when the resource or its client secret changes, or when the client is missing. **A change
+  made by hand in Keycloak stays** until then. The annotation `operator.keycloak.org/client-secret-version`
+  records which version of the client Secret was written.
+* A client that already exists is refused, unless the resource has the annotation
+  `operator.keycloak.org/take-over: "true"`. A resource that manages a client deletes it when the resource is
+  deleted, including a client it took over.
+* A deletion the server refuses keeps the resource, with the reason under `HasErrors`. If the `Keycloak` is gone
+  or no longer has the feature, the resource is removed and the client stays in Keycloak.
+* **Delete the client resources before their namespace.** Otherwise the server, or what the operator needs to
+  reach it, can go first, and the clients stay in its database.
+
 ## Upgrading a test install
 
 A StatefulSet made before the operator managed pods in parallel cannot be changed, and the status of its

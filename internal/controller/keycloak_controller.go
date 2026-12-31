@@ -437,6 +437,8 @@ func keyedHash(key, content []byte) string {
 func updateHash(kc *v2beta1.Keycloak) (string, error) {
 	spec := kc.Spec.DeepCopy()
 	spec.Instances, spec.Resources, spec.NetworkPolicy, spec.Ingress, spec.ImagePullSecrets = nil, nil, nil, nil, nil
+	// The server does not read it.
+	spec.Admin = nil
 	b, err := json.Marshal(spec)
 	if err != nil {
 		return "", err

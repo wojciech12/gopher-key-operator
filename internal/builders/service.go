@@ -1,7 +1,9 @@
 package builders
 
 import (
+	"fmt"
 	"maps"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -31,16 +33,10 @@ func Service(kc *v2beta1.Keycloak) *corev1.Service {
 	labels := InstanceLabels(kc)
 	var annotations map[string]string
 	httpPort, httpsPort := podPorts(kc)
-	serviceHTTP, serviceHTTPS := httpPort, httpsPort
+	serviceHTTP, serviceHTTPS := servicePorts(kc)
 	if h := kc.Spec.HTTP; h != nil {
 		maps.Copy(labels, h.Labels)
 		annotations = maps.Clone(h.Annotations)
-		if h.ServiceHTTPPort != nil {
-			serviceHTTP = *h.ServiceHTTPPort
-		}
-		if h.ServiceHTTPSPort != nil {
-			serviceHTTPS = *h.ServiceHTTPSPort
-		}
 	}
 
 	port := func(name string, port, target int32) corev1.ServicePort {
@@ -62,6 +58,44 @@ func Service(kc *v2beta1.Keycloak) *corev1.Service {
 		ObjectMeta: meta,
 		Spec:       corev1.ServiceSpec{Selector: InstanceLabels(kc), Ports: ports},
 	}
+}
+
+// servicePorts returns the main Service's ports for HTTP and HTTPS.
+func servicePorts(kc *v2beta1.Keycloak) (httpPort, httpsPort int32) {
+	httpPort, httpsPort = podPorts(kc)
+	if h := kc.Spec.HTTP; h != nil {
+		if h.ServiceHTTPPort != nil {
+			httpPort = *h.ServiceHTTPPort
+		}
+		if h.ServiceHTTPSPort != nil {
+			httpsPort = *h.ServiceHTTPSPort
+		}
+	}
+	return httpPort, httpsPort
+}
+
+// ServiceURL is the server's address inside the cluster, through the main
+// Service, and whether it is HTTPS, which it is whenever the server has a
+// certificate.
+func ServiceURL(kc *v2beta1.Keycloak, relativePath string) (string, bool) {
+	scheme := httpPortName
+	port, httpsPort := servicePorts(kc)
+	https := tlsConfigured(kc)
+	if https {
+		scheme, port = httpsPortName, httpsPort
+	}
+	return fmt.Sprintf("%s://%s.%s.svc:%d%s", scheme, ServiceName(kc), kc.Namespace, port, relativePath), https
+}
+
+// RelativePath returns the path the server's own paths are under, without a
+// trailing slash, or "". secrets holds the option's value if a Secret has it.
+func RelativePath(kc *v2beta1.Keycloak, secrets map[SecretKey]string) (string, error) {
+	path, _, err := probeOption(kc, HTTPPathOption, secrets)
+	path = strings.Trim(path, "/")
+	if err != nil || path == "" {
+		return "", err
+	}
+	return "/" + path, nil
 }
 
 // DiscoveryService returns the headless Service that the pods find each other
