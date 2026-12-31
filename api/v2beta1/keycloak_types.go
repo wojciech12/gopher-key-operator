@@ -41,6 +41,7 @@ type KeycloakSpec struct {
 
 	// Custom Keycloak image to be used.
 	// +optional
+	// +kubebuilder:validation:Pattern=`^\S+$`
 	Image *string `json:"image,omitempty"`
 
 	// Forces the --optimized flag of the start command on or off. If not set,
@@ -343,7 +344,8 @@ type NetworkPolicySpec struct {
 type UpdateStrategy string
 
 // RecreateOnImageChange stops all old pods before new ones start when the
-// image changes. It is the only strategy this operator accepts.
+// image changes. It is the only strategy this operator accepts. A change of the
+// cache settings stops them too.
 const RecreateOnImageChange UpdateStrategy = "RecreateOnImageChange"
 
 // UpdateSpec configures updates.

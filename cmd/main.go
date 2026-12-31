@@ -217,7 +217,7 @@ func main() {
 	// StatefulSet read from a lagging cache could report no pods while the old
 	// ones run, and be given the new image.
 	mgrOptions.Client = client.Options{Cache: &client.CacheOptions{
-		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}},
+		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{}},
 	}}
 	setupLog.Info("Watching namespace", "namespace", namespace)
 

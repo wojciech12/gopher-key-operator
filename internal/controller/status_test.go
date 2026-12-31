@@ -95,3 +95,31 @@ func TestStatusFollowsTheOfficialAggregator(t *testing.T) {
 		t.Fatalf("status without ready replicas (-want +got):\n%s", diff)
 	}
 }
+
+// Plan step 3: the status says why a pod does not start, and never what a
+// server logged.
+func TestStatusNamesWhyPodsDoNotStart(t *testing.T) {
+	waiting := func(reason, message string) []corev1.ContainerStatus {
+		return []corev1.ContainerStatus{{State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reason, Message: message}}}}
+	}
+	seen := observation{
+		statefulSet: &appsv1.StatefulSet{},
+		pods: []corev1.Pod{
+			{Name: "kc-2", Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodScheduled,
+				Status: corev1.ConditionFalse, Reason: "Unschedulable", Message: "0/1 nodes are available"}}}},
+			{Name: "kc-1", Status: corev1.PodStatus{ContainerStatuses: waiting("ContainerCreating", "")}},
+			{Name: "kc-0", Status: corev1.PodStatus{
+				InitContainerStatuses: waiting("ImagePullBackOff", "Back-off pulling image"),
+				ContainerStatuses: []corev1.ContainerStatus{{LastTerminationState: corev1.ContainerState{
+					Terminated: &corev1.ContainerStateTerminated{Message: "a line of the log"}}}},
+			}},
+		},
+	}
+	got := message(observedStatus(&v2beta1.Keycloak{}, seen, metav1.Now()).Conditions[0])
+	want := "Waiting for more replicas\n" +
+		"kc-0: ImagePullBackOff: Back-off pulling image\n" +
+		"kc-2: Unschedulable: 0/1 nodes are available"
+	if got != want {
+		t.Fatalf("Ready message %q, want %q", got, want)
+	}
+}

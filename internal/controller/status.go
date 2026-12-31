@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
@@ -150,6 +151,7 @@ func observedStatus(kc *v2beta1.Keycloak, seen observation, now metav1.Time) v2b
 		rep.notReady = append(rep.notReady, "Waiting for deployment status")
 	} else if sts.Status.ReadyReplicas < instances {
 		rep.notReady = append(rep.notReady, "Waiting for more replicas")
+		rep.notReady = append(rep.notReady, podProblems(seen.pods)...)
 	}
 	if sts.Annotations[builders.MigratingAnnotation] == strconv.FormatBool(true) {
 		rep.notReady = append(rep.notReady, "Performing Keycloak update, scaling down the deployment")
@@ -193,6 +195,26 @@ func selector(kc *v2beta1.Keycloak) string {
 		parts = append(parts, key+"="+labels[key])
 	}
 	return strings.Join(parts, ",")
+}
+
+// podProblems says why pods or containers are not starting. It leaves the
+// servers' logs out: they could hold secrets.
+func podProblems(pods []corev1.Pod) []string {
+	var problems []string
+	for _, pod := range pods {
+		for _, c := range pod.Status.Conditions {
+			if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse {
+				problems = append(problems, fmt.Sprintf("%s: %s: %s", pod.Name, c.Reason, c.Message))
+			}
+		}
+		for _, c := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+			if w := c.State.Waiting; w != nil && w.Reason != "ContainerCreating" && w.Reason != "PodInitializing" {
+				problems = append(problems, fmt.Sprintf("%s: %s: %s", pod.Name, w.Reason, w.Message))
+			}
+		}
+	}
+	slices.Sort(problems)
+	return problems
 }
 
 func isRolling(sts *appsv1.StatefulSet) bool {

@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -35,8 +36,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	ctrlcontroller "sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
@@ -59,6 +62,8 @@ const (
 	retryAfter  = 10 * time.Second
 
 	adminUsername = "temp-admin"
+
+	managedByLabel = "app.kubernetes.io/managed-by"
 )
 
 // KeycloakReconciler reconciles a Keycloak object
@@ -79,6 +84,7 @@ type KeycloakReconciler struct {
 // +kubebuilder:rbac:groups=networking.k8s.io,namespace=gopher-key-operator-system,resources=ingresses;networkpolicies,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=secrets,verbs=get;create
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=configmaps,verbs=get
+// +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=pods,verbs=list
 
 // Reconcile brings the objects a Keycloak asks for up to date and reports on
 // them in its status. A paused Keycloak is left alone, status included.
@@ -87,7 +93,7 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	if err := r.Get(ctx, req.NamespacedName, kc); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	if !kc.DeletionTimestamp.IsZero() || kc.Annotations[v2beta1.PauseAnnotation] == "true" {
+	if !kc.DeletionTimestamp.IsZero() || strings.EqualFold(kc.Annotations[v2beta1.PauseAnnotation], "true") {
 		return ctrl.Result{}, nil
 	}
 
@@ -116,6 +122,7 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 // observation is what a pass saw, for the status.
 type observation struct {
 	statefulSet       *appsv1.StatefulSet
+	pods              []corev1.Pod
 	missingSecrets    []string
 	missingConfigMaps []string
 }
@@ -151,15 +158,38 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 	}
 	desired.Annotations[updateHashAnnotation] = hash
 	desired.Annotations[imageAnnotation] = desired.Spec.Template.Spec.Containers[0].Image
+	desired.Annotations[cacheAnnotation], err = r.cacheHash(ctx, kc.Namespace, &desired.Spec.Template.Spec)
+	if err != nil {
+		return seen, err
+	}
 
 	live := &appsv1.StatefulSet{}
 	err = r.Get(ctx, client.ObjectKeyFromObject(desired), live)
 	if client.IgnoreNotFound(err) != nil {
 		return seen, err
 	}
-	if err == nil {
-		planUpdate(desired, live)
+	// While the settings are unknown the live hash stays, so that a deleted
+	// object rolls like any change and does not stop every server.
+	if desired.Annotations[cacheAnnotation] == "" {
+		if hash, ok := live.Annotations[cacheAnnotation]; ok {
+			desired.Annotations[cacheAnnotation] = hash
+		} else {
+			delete(desired.Annotations, cacheAnnotation)
+		}
 	}
+	pods := &corev1.PodList{}
+	if listErr := r.List(ctx, pods, client.InNamespace(kc.Namespace), client.MatchingLabels(builders.InstanceLabels(kc))); listErr != nil {
+		return seen, listErr
+	}
+	seen.pods = pods.Items
+	others := slices.ContainsFunc(pods.Items, func(pod corev1.Pod) bool { return differs(&pod, desired) })
+	if err == nil {
+		planUpdate(desired, live, others)
+	} else if others {
+		// Of a StatefulSet that is gone.
+		hold(desired)
+	}
+	mark(desired)
 
 	applied, err := r.serverSideApply(ctx, kc, desired)
 	if err != nil {
@@ -392,11 +422,30 @@ func (r *KeycloakReconciler) serverSideApply(ctx context.Context, kc *v2beta1.Ke
 	unstructured.RemoveNestedField(u.Object, "status")
 	unstructured.RemoveNestedField(u.Object, "metadata", "creationTimestamp")
 	unstructured.RemoveNestedField(u.Object, "spec", "template", "metadata", "creationTimestamp")
+	if err := r.refuseForeign(ctx, kc, u); err != nil {
+		return nil, err
+	}
 	err = r.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(fieldManager), client.ForceOwnership)
 	if err != nil {
 		return nil, fmt.Errorf("could not apply %s %s: %w", u.GetKind(), obj.GetName(), err)
 	}
 	return u, nil
+}
+
+// refuseForeign returns an error if the object exists and someone else made it:
+// applying would take it over, and deleting the Keycloak would delete it.
+func (r *KeycloakReconciler) refuseForeign(ctx context.Context, kc *v2beta1.Keycloak, u *unstructured.Unstructured) error {
+	// Unstructured, so read from the API server and not from a lagging cache.
+	live := &unstructured.Unstructured{}
+	live.SetGroupVersionKind(u.GroupVersionKind())
+	if err := r.Get(ctx, client.ObjectKeyFromObject(u), live); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	// Labels of spec.http can replace the operator's own on the Service.
+	if live.GetLabels()[managedByLabel] == builders.InstanceLabels(kc)[managedByLabel] || metav1.IsControlledBy(live, kc) {
+		return nil
+	}
+	return fmt.Errorf("%s %s exists and was not made by the operator", u.GetKind(), u.GetName())
 }
 
 // deleteOwned deletes the object of that name if kc controls it. One that
@@ -413,6 +462,11 @@ func (r *KeycloakReconciler) deleteOwned(ctx context.Context, kc *v2beta1.Keyclo
 	return client.IgnoreNotFound(r.Delete(ctx, obj, client.Preconditions{UID: &uid}))
 }
 
+// retryLimiter backs off a failing pass, up to the time a finished pass waits.
+func retryLimiter() workqueue.TypedRateLimiter[ctrl.Request] {
+	return workqueue.NewTypedItemExponentialFailureRateLimiter[ctrl.Request](5*time.Millisecond, rereadAfter)
+}
+
 // SetupWithManager sets up the controller with the Manager.
 func (r *KeycloakReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
@@ -422,5 +476,6 @@ func (r *KeycloakReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&networkingv1.Ingress{}).
 		Owns(&networkingv1.NetworkPolicy{}).
 		Named("keycloak").
+		WithOptions(ctrlcontroller.Options{RateLimiter: retryLimiter()}).
 		Complete(r)
 }

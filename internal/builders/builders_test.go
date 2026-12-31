@@ -808,3 +808,15 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 }
+
+// Plan step 2: ordered pod management never replaces a pod that cannot become
+// ready. The comparison with the official objects ignores this.
+func TestPodsAreManagedInParallel(t *testing.T) {
+	sts, err := StatefulSet(&v2beta1.Keycloak{Name: "kc"}, StatefulSetInput{DefaultImage: "keycloak"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sts.Spec.PodManagementPolicy; got != appsv1.ParallelPodManagement {
+		t.Fatalf("podManagementPolicy %q", got)
+	}
+}

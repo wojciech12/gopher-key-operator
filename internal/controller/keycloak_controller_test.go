@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -152,6 +153,43 @@ var _ = Describe("Keycloak Controller", func() {
 		update(func() { kc.Spec.Ingress = &v2beta1.IngressSpec{Enabled: new(false)} })
 		pass()
 		Expect(get("keycloak-sample-ingress", &networkingv1.Ingress{})).To(Succeed())
+	})
+
+	// A Service that someone else made is neither taken over nor, with the
+	// Keycloak, deleted.
+	It("leaves a Service that someone else made", func() {
+		theirs := &corev1.Service{Name: "theirs", Namespace: namespace,
+			Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 80}}}}
+		Expect(k8sClient.Create(ctx, theirs)).To(Succeed())
+		made := theirs.ResourceVersion
+		update(func() { kc.Spec.HTTP.ServiceName = new("theirs") })
+
+		_, err := reconcileKeycloak(r, kc)
+		Expect(err).To(MatchError("Service theirs exists and was not made by the operator"))
+		Expect(get("theirs", theirs)).To(Succeed())
+		Expect(theirs.ResourceVersion).To(Equal(made))
+	})
+
+	It("still updates its own Service when spec.http replaces the managed-by label", func() {
+		update(func() { kc.Spec.HTTP.Labels = map[string]string{"app.kubernetes.io/managed-by": "mine"} })
+		pass()
+		update(func() { kc.Spec.HTTP.Labels["app.kubernetes.io/managed-by"] = "ours" })
+		pass()
+		service := &corev1.Service{}
+		Expect(get("keycloak-sample-service", service)).To(Succeed())
+		Expect(service.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "ours"))
+	})
+
+	// The plan says a missing Secret is noticed within 60 seconds, after failed
+	// passes too.
+	It("never backs off a failing pass for longer than a finished one waits", func() {
+		limiter := retryLimiter()
+		var delay time.Duration
+		for range 40 {
+			delay = limiter.When(ctrl.Request{})
+			Expect(delay).To(BeNumerically("<=", 60*time.Second))
+		}
+		Expect(delay).To(Equal(60 * time.Second))
 	})
 
 	It("creates the admin Secret once and never changes it", func() {
@@ -304,8 +342,60 @@ var _ = Describe("Keycloak Controller", func() {
 		Expect(*condition("RecreateUpdateUsed").Message).To(Equal("Image unchanged."))
 	})
 
-	// Plan step 4: only an image change stops the pods. A registry mirror's
-	// admission webhook rewrites the image of what it lets through.
+	// Plan step 4: pods that outlive their StatefulSet keep serving, unless a
+	// new one would run beside them with another image.
+	It("stops pods without a StatefulSet only over another image", func() {
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		// envtest runs no StatefulSet controller, so the pod is made here, and no
+		// garbage collector, so deleting the StatefulSet leaves it.
+		pod := &corev1.Pod{Name: "keycloak-sample-0", Namespace: namespace,
+			Labels: sts.Spec.Template.Labels, Annotations: sts.Spec.Template.Annotations,
+			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "server", Image: imageOne}}}}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, sts)).To(Succeed())
+
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(Equal(int32(1)))
+
+		Expect(k8sClient.Delete(ctx, sts)).To(Succeed())
+		update(func() { kc.Spec.Image = new(imageTwo) })
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(BeZero())
+	})
+
+	// Plan step 4: a deleted object is no changed cache setting. Stopping every
+	// server over it would leave none running until it is back.
+	It("keeps the servers while an object behind the cache settings is missing", func() {
+		secret(stackObject, map[string]string{stackObject: udp})
+		update(func() {
+			kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{{Name: stackOption,
+				Secret: &corev1.SecretKeySelector{Name: stackObject, Key: stackObject}}}
+		})
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		made := sts.Annotations["operator.keycloak.org/cache-hash"]
+		play(sts, sts.Generation, 1, 1)
+
+		Expect(k8sClient.Delete(ctx, &corev1.Secret{Name: stackObject, Namespace: namespace})).To(Succeed())
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(Equal(int32(1)))
+		Expect(sts.Annotations).To(HaveKeyWithValue("operator.keycloak.org/cache-hash", made))
+
+		// It comes back changed, which is a change of the cache settings.
+		secret(stackObject, map[string]string{stackObject: "tcp"})
+		pass()
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(*sts.Spec.Replicas).To(BeZero())
+	})
+
+	// Plan step 4: a registry mirror's admission webhook rewrites the image of
+	// what it lets through, which is no image change.
 	It("does not stop the pods over an image rewritten on admission", func() {
 		pass()
 		sts := &appsv1.StatefulSet{}

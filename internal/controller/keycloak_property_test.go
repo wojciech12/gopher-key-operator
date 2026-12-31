@@ -34,6 +34,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -458,10 +459,11 @@ func TestPropertySecretRotation(t *testing.T) {
 	}, hegel.WithTestCases(cases))
 }
 
-// Property 4: while the pause annotation is "true", spec changes leave the
+// Property 4: while the pause annotation is "true", in any case of letters as
+// in the official operator, spec changes leave the
 // children unchanged. After unpausing, the operator settles on the desired
-// state: the one a first pass over the final spec creates. An image change
-// takes at least two passes, one to stop and one to start.
+// state: the one a first pass over the final spec creates. A change of the image
+// or the cache file takes at least two passes, one to stop and one to start.
 func TestPropertyPause(t *testing.T) {
 	t.Parallel()
 	namespace := testNamespace(t)
@@ -477,7 +479,8 @@ func TestPropertyPause(t *testing.T) {
 		before := versions(first)
 		reported := c.kc.Status
 		running := first["statefulset"].(*appsv1.StatefulSet).Spec.Template.Spec.Containers[0]
-		c.change(func(kc *v2beta1.Keycloak) { kc.Annotations = map[string]string{v2beta1.PauseAnnotation: trueValue} })
+		pause := drawName(ht, trueValue, "True", "TRUE")
+		c.change(func(kc *v2beta1.Keycloak) { kc.Annotations = map[string]string{v2beta1.PauseAnnotation: pause} })
 
 		for range hegel.Draw(ht, hegel.Integers(1, 3)) {
 			next, more := drawSpec(ht, c.prefix)
@@ -518,7 +521,8 @@ func TestPropertyPause(t *testing.T) {
 		if c.kc.Spec.Image != nil {
 			image = *c.kc.Spec.Image
 		}
-		if image != running.Image {
+		cacheChanged := (spec.Cache == nil) != (c.kc.Spec.Cache == nil)
+		if image != running.Image || cacheChanged {
 			stopping := settled["statefulset"].(*appsv1.StatefulSet)
 			server := stopping.Spec.Template.Spec.Containers[0]
 			if *stopping.Spec.Replicas != 0 || server.Image != running.Image || !slices.Equal(server.Args, running.Args) {
@@ -546,21 +550,12 @@ func TestPropertyPause(t *testing.T) {
 		wantStatus, wantReason := metav1.ConditionUnknown, ""
 		if image != running.Image {
 			wantStatus, wantReason = metav1.ConditionTrue, "Image changed "+running.Image+" -> "+image
+		} else if cacheChanged {
+			wantStatus, wantReason = metav1.ConditionTrue, "Cache settings changed"
 		} else if hashed(c.kc.Spec) != hashed(spec) {
 			wantStatus, wantReason = metav1.ConditionFalse, "Image unchanged."
 		}
-		for _, cond := range c.kc.Status.Conditions {
-			if cond.Type != v2beta1.ConditionRecreateUpdateUsed {
-				continue
-			}
-			reason := ""
-			if cond.Message != nil {
-				reason = *cond.Message
-			}
-			if cond.Status != wantStatus || reason != wantReason {
-				ht.Fatalf("RecreateUpdateUsed %s %q, want %s %q", cond.Status, reason, wantStatus, wantReason)
-			}
-		}
+		checkRecreateUsed(ht, c.kc, wantStatus, wantReason)
 		if isTrue(c.kc.Status.Conditions, v2beta1.ConditionHasErrors) {
 			ht.Fatalf("status %v", c.kc.Status.Conditions)
 		}
@@ -575,6 +570,22 @@ func TestPropertyPause(t *testing.T) {
 			ht.Fatalf("not what the final spec creates (-fresh +unpaused):\n%s", diff)
 		}
 	}, hegel.WithTestCases(cases))
+}
+
+// checkRecreateUsed compares the RecreateUpdateUsed condition of the status.
+func checkRecreateUsed(ht *hegel.T, kc *v2beta1.Keycloak, want metav1.ConditionStatus, wantReason string) {
+	for _, cond := range kc.Status.Conditions {
+		if cond.Type != v2beta1.ConditionRecreateUpdateUsed {
+			continue
+		}
+		reason := ""
+		if cond.Message != nil {
+			reason = *cond.Message
+		}
+		if cond.Status != want || reason != wantReason {
+			ht.Fatalf("RecreateUpdateUsed %s %q, want %s %q", cond.Status, reason, want, wantReason)
+		}
+	}
 }
 
 // keycloakMachine is suite C of the plan. Its fields are the model: what the
@@ -700,5 +711,446 @@ func TestPropertyStatefulSequences(t *testing.T) {
 		// Every step reconciles, in the invariant; without the option Hegel
 		// checks it only now and then.
 		hegel.RunStateful(ht, m, hegel.WithStatefulStepCount(10), hegel.WithAlwaysCheckInvariants("InvariantModel"))
+	}, hegel.WithTestCases(cases))
+}
+
+// The settings servers must share to run beside each other.
+const (
+	cacheFile  = "cache-file"
+	stackValue = "stack-value"
+	imageOne   = "registry.example.com/keycloak:one"
+	imageTwo   = "registry.example.com/keycloak:two"
+
+	// The objects a server can read, by the name of each in the model. The
+	// Secret and a ConfigMap are both named stack.
+	fieldObject    = "field-file"
+	templateObject = "template-file"
+	secretObject   = "secret-stack"
+	stackObject    = "stack"
+	envFromObject  = "stack-env"
+	sealedObject   = "template-secret"
+	variableObject = "variable"
+
+	stackVar    = "KC_CACHE_STACK"
+	stackOption = "cache-stack"
+	stackName   = "STACK"
+	stackRef    = "$(STACK)"
+	udp         = "udp"
+	// The pod template's own volume.
+	ownVolume = "own"
+	// Keeps a deleted pod until the test lets it go.
+	terminating = "test.example.com/terminating"
+)
+
+// The ways the cache-stack option can be set.
+var stacks = []string{noStack, optionStack, secretStack, envStack, envRefStack, envFromStack,
+	expandStackA, expandStackB, chainStack, broughtStack}
+
+// What a user may set, by the part of the spec it goes into.
+type wanted struct {
+	image string
+	// file is where the cache file comes from: nowhere, spec.cache, or a volume
+	// of the pod template.
+	file string
+	// stack is how the cache-stack option is set.
+	stack     string
+	instances int32
+}
+
+const (
+	noFile       = ""
+	fieldFile    = "spec.cache"
+	templateFile = "template volume"
+	secretFile   = "template volume from a Secret"
+
+	noStack      = ""
+	optionStack  = "option"
+	secretStack  = "option from a Secret"
+	envStack     = "template env"
+	envRefStack  = "template env from a ConfigMap"
+	envFromStack = "template envFrom"
+	expandStackA = "template env through another variable, a"
+	expandStackB = "template env through another variable, b"
+	chainStack   = "template env through two variables from a Secret"
+	// Refers to a variable that envFrom brought.
+	broughtStack = "template env through a variable from envFrom"
+)
+
+// mixMachine plays the user, the operator and, as envtest runs none, the
+// StatefulSet controller.
+type mixMachine struct {
+	c    *cluster
+	want wanted
+	// content is what the Secrets and ConfigMaps hold, by object.
+	content map[string]string
+	// seen is what the operator last acted on, which the StatefulSet asks for.
+	seen wanted
+	// seenContent is the content it acted on.
+	seenContent map[string]string
+	// unseen is set by an edit of an object until the next pass. A pod created
+	// in between gets the new content, which no operator can prevent.
+	unseen bool
+	pods   map[string]podSettings
+	// ending holds the pods that are deleted and still there.
+	ending map[string]bool
+	made   int
+}
+
+// podSettings is what a pod started with.
+type podSettings struct {
+	image, file, stack string
+	// template is the pod template it was made from, for rolling updates.
+	template string
+}
+
+func (m *mixMachine) object(name string) string { return m.c.prefix + name }
+
+func (m *mixMachine) spec() v2beta1.KeycloakSpec {
+	spec := v2beta1.KeycloakSpec{Instances: new(m.want.instances), Image: new(m.want.image)}
+	server := corev1.Container{}
+	var pod corev1.PodSpec
+	switch m.want.file {
+	case fieldFile:
+		spec.Cache = &v2beta1.CacheSpec{ConfigMapFile: &corev1.ConfigMapKeySelector{Name: m.object(fieldObject), Key: cacheFile}}
+	case templateFile:
+		spec.AdditionalOptions = append(spec.AdditionalOptions, v2beta1.ValueOrSecret{Name: "cache-config-file", Value: new("own/" + cacheFile)})
+		pod.Volumes = []corev1.Volume{{Name: ownVolume, ConfigMap: &corev1.ConfigMapVolumeSource{Name: m.object(templateObject)}}}
+		server.VolumeMounts = []corev1.VolumeMount{{Name: ownVolume, MountPath: "/opt/keycloak/conf/own/"}}
+	case secretFile:
+		spec.AdditionalOptions = append(spec.AdditionalOptions, v2beta1.ValueOrSecret{Name: "cache-config-file", Value: new("own/" + cacheFile)})
+		pod.Volumes = []corev1.Volume{{Name: ownVolume, Secret: &corev1.SecretVolumeSource{SecretName: m.object(sealedObject)}}}
+		server.VolumeMounts = []corev1.VolumeMount{{Name: ownVolume, MountPath: "/opt/keycloak/conf/own"}}
+	}
+	switch m.want.stack {
+	case optionStack:
+		spec.AdditionalOptions = append(spec.AdditionalOptions, v2beta1.ValueOrSecret{Name: stackOption, Value: new("tcp")})
+	case secretStack:
+		spec.AdditionalOptions = append(spec.AdditionalOptions, v2beta1.ValueOrSecret{Name: stackOption,
+			Secret: &corev1.SecretKeySelector{Name: m.object(stackObject), Key: stackValue}})
+	case envStack:
+		server.Env = []corev1.EnvVar{{Name: stackVar, Value: udp}}
+	case expandStackA, expandStackB:
+		server.Env = []corev1.EnvVar{{Name: stackName, Value: m.want.stack}, {Name: stackVar, Value: stackRef}}
+	case chainStack:
+		server.Env = []corev1.EnvVar{
+			{Name: stackName, ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{Name: m.object(stackObject), Key: stackValue}}},
+			{Name: "MIDDLE", Value: stackRef},
+			{Name: stackVar, Value: "$(MIDDLE)"},
+		}
+	case broughtStack:
+		server.EnvFrom = []corev1.EnvFromSource{{ConfigMapRef: &corev1.ConfigMapEnvSource{Name: m.object(envFromObject)}}}
+		server.Env = []corev1.EnvVar{{Name: stackVar, Value: stackRef}}
+	case envRefStack:
+		server.Env = []corev1.EnvVar{{Name: stackVar, ValueFrom: &corev1.EnvVarSource{
+			ConfigMapKeyRef: &corev1.ConfigMapKeySelector{Name: m.object(stackObject), Key: stackValue}}}}
+	case envFromStack:
+		server.EnvFrom = []corev1.EnvFromSource{{Prefix: "KC_CACHE_", ConfigMapRef: &corev1.ConfigMapEnvSource{
+			Name: m.object(envFromObject)}}}
+	}
+	pod.Containers = []corev1.Container{server}
+	spec.Unsupported = &v2beta1.UnsupportedSpec{PodTemplate: &corev1.PodTemplateSpec{Spec: pod}}
+	return spec
+}
+
+// settings returns what a server started for w reads.
+func settings(w wanted, content map[string]string) podSettings {
+	s := podSettings{image: w.image}
+	switch w.file {
+	case fieldFile:
+		s.file = content[fieldObject]
+	case templateFile:
+		s.file = content[templateObject]
+	case secretFile:
+		s.file = content[sealedObject]
+	}
+	switch w.stack {
+	case optionStack:
+		s.stack = "tcp"
+	case envStack:
+		s.stack = udp
+	case expandStackA, expandStackB:
+		s.stack = w.stack
+	case secretStack, chainStack:
+		s.stack = content[secretObject]
+	case envRefStack:
+		s.stack = content[stackObject]
+	case envFromStack, broughtStack:
+		s.stack = content[envFromObject]
+	}
+	return s
+}
+
+func (m *mixMachine) statefulSet() *appsv1.StatefulSet {
+	sts := &appsv1.StatefulSet{}
+	err := k8sClient.Get(context.Background(), m.c.key(m.c.kc.Name), sts)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	m.c.must(err)
+	return sts
+}
+
+func (m *mixMachine) RuleChange(ht hegel.TestCase) {
+	switch hegel.Draw(ht, hegel.SampledFrom([]string{"image", "file", stackObject, "instances"})) {
+	case "image":
+		m.want.image = hegel.Draw(ht, hegel.SampledFrom([]string{imageOne, imageTwo}))
+	case "file":
+		m.want.file = hegel.Draw(ht, hegel.SampledFrom([]string{noFile, fieldFile, templateFile, secretFile}))
+	case stackObject:
+		m.want.stack = hegel.Draw(ht, hegel.SampledFrom(stacks))
+	case "instances":
+		m.want.instances = hegel.Draw(ht, hegel.Integers[int32](0, 3))
+	}
+	m.c.change(func(kc *v2beta1.Keycloak) { kc.Spec = m.spec() })
+}
+
+// RuleEditContent changes an object the server reads, or is about to. An edit
+// of another one changes nothing that could mix.
+func (m *mixMachine) RuleEditContent(ht hegel.TestCase) {
+	var used []string
+	// What runs and what is asked for differ while a change is pending.
+	for _, w := range []wanted{m.seen, m.want} {
+		if name := map[string]string{fieldFile: fieldObject, templateFile: templateObject, secretFile: sealedObject}[w.file]; name != "" {
+			used = append(used, name)
+		}
+		if name := map[string]string{secretStack: secretObject, chainStack: secretObject,
+			envRefStack: stackObject, envFromStack: envFromObject, broughtStack: envFromObject}[w.stack]; name != "" {
+			used = append(used, name)
+		}
+	}
+	// The variable another one refers to is part of the spec.
+	other, expands := map[string]string{expandStackA: expandStackB, expandStackB: expandStackA}[m.want.stack]
+	if expands {
+		used = append(used, variableObject)
+	}
+	ht.Assume(len(used) > 0)
+	name := hegel.Draw(ht, hegel.SampledFrom(used))
+	if name == variableObject {
+		m.want.stack = other
+		m.c.change(func(kc *v2beta1.Keycloak) { kc.Spec = m.spec() })
+		return
+	}
+	m.content[name] = map[string]string{"a": "b", "b": "a"}[m.content[name]]
+	m.write(name, false)
+	m.unseen = true
+}
+
+// write stores the content of one of the objects, creating it if asked to.
+func (m *mixMachine) write(name string, create bool) {
+	value := m.content[name]
+	meta := metav1.ObjectMeta{Namespace: m.c.kc.Namespace}
+	var obj client.Object
+	switch name {
+	case sealedObject:
+		meta.Name = m.object(name)
+		obj = &corev1.Secret{ObjectMeta: meta, Data: map[string][]byte{cacheFile: []byte(value)}}
+	case secretObject:
+		meta.Name = m.object(stackObject)
+		obj = &corev1.Secret{ObjectMeta: meta, Data: map[string][]byte{stackValue: []byte(value)}}
+	case stackObject:
+		meta.Name = m.object(stackObject)
+		obj = &corev1.ConfigMap{ObjectMeta: meta, Data: map[string]string{stackValue: value}}
+	case envFromObject:
+		meta.Name = m.object(name)
+		obj = &corev1.ConfigMap{ObjectMeta: meta, Data: map[string]string{stackName: value}}
+	default:
+		meta.Name = m.object(name)
+		obj = &corev1.ConfigMap{ObjectMeta: meta, Data: map[string]string{cacheFile: value}}
+	}
+	if create {
+		m.c.must(k8sClient.Create(context.Background(), obj))
+		return
+	}
+	m.c.must(k8sClient.Update(context.Background(), obj))
+}
+
+func (m *mixMachine) RuleReconcile(_ hegel.TestCase) {
+	paused := m.c.kc.Annotations[v2beta1.PauseAnnotation] != ""
+	m.c.reconcile()
+	if !paused {
+		m.seen, m.seenContent, m.unseen = m.want, maps.Clone(m.content), false
+	}
+}
+
+func (m *mixMachine) RulePauseOrUnpause(_ hegel.TestCase) {
+	m.c.change(func(kc *v2beta1.Keycloak) {
+		if kc.Annotations[v2beta1.PauseAnnotation] != "" {
+			kc.Annotations = nil
+			return
+		}
+		kc.Annotations = map[string]string{v2beta1.PauseAnnotation: trueValue}
+	})
+}
+
+// RulePodStep is one act of the StatefulSet controller: it removes a pod too
+// many, starts one that is missing, or replaces one of an older template.
+func (m *mixMachine) RulePodStep(ht hegel.TestCase) {
+	sts := m.statefulSet()
+	ht.Assume(sts != nil)
+	b, err := json.Marshal(sts.Spec.Template)
+	m.c.must(err)
+	template := string(b)
+
+	names := slices.Sorted(maps.Keys(m.pods))
+	// Those not on their way out already.
+	running := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return m.ending[n] })
+	stale := slices.IndexFunc(running, func(n string) bool { return m.pods[n].template != template })
+	switch {
+	case len(names) > int(*sts.Spec.Replicas):
+		ht.Assume(len(running) > 0)
+		m.deletePod(hegel.Draw(ht, hegel.SampledFrom(running)))
+	case len(names) < int(*sts.Spec.Replicas):
+		ht.Assume(!m.unseen)
+		m.made++
+		name := fmt.Sprintf("%s-%d", m.c.kc.Name, m.made)
+		m.c.must(k8sClient.Create(context.Background(), &corev1.Pod{
+			Name: name, Namespace: m.c.kc.Namespace, Labels: sts.Spec.Template.Labels, Annotations: sts.Spec.Template.Annotations,
+			Finalizers: []string{terminating},
+			Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "server", Image: sts.Spec.Template.Spec.Containers[0].Image}}},
+		}))
+		s := settings(m.seen, m.seenContent)
+		s.image, s.template = sts.Spec.Template.Spec.Containers[0].Image, template
+		m.pods[name] = s
+	case stale >= 0:
+		m.deletePod(running[stale])
+	}
+}
+
+// RulePodGone ends a pod: one on its way out finishes, and another goes at
+// once, as with the loss of its node.
+func (m *mixMachine) RulePodGone(ht hegel.TestCase) {
+	ht.Assume(len(m.pods) > 0)
+	m.endPod(hegel.Draw(ht, hegel.SampledFrom(slices.Sorted(maps.Keys(m.pods)))))
+}
+
+// deletePod asks a pod to stop. It is listed, and serves, until it is gone.
+func (m *mixMachine) deletePod(name string) {
+	m.c.must(k8sClient.Delete(context.Background(), &corev1.Pod{Name: name, Namespace: m.c.kc.Namespace},
+		client.GracePeriodSeconds(0)))
+	m.ending[name] = true
+}
+
+func (m *mixMachine) endPod(name string) {
+	if !m.ending[name] {
+		m.deletePod(name)
+	}
+	pod := &corev1.Pod{}
+	m.c.must(k8sClient.Get(context.Background(), m.c.key(name), pod))
+	pod.Finalizers = nil
+	m.c.must(k8sClient.Update(context.Background(), pod))
+	delete(m.pods, name)
+	delete(m.ending, name)
+}
+
+// RuleReport writes the StatefulSet's status. Between two, it is out of date.
+func (m *mixMachine) RuleReport(ht hegel.TestCase) {
+	ht.Assume(m.statefulSet() != nil)
+	m.c.report(int32(len(m.pods)), "a")
+}
+
+// RuleDeleteStatefulSet deletes it. The pods are left, or with a cascade are
+// asked to stop and take their time.
+func (m *mixMachine) RuleDeleteStatefulSet(ht hegel.TestCase) {
+	sts := m.statefulSet()
+	ht.Assume(sts != nil)
+	m.c.must(k8sClient.Delete(context.Background(), sts))
+	if hegel.Draw(ht, hegel.Booleans()) {
+		for _, name := range slices.Sorted(maps.Keys(m.pods)) {
+			if !m.ending[name] {
+				m.deletePod(name)
+			}
+		}
+	}
+}
+
+// RuleRecreateKeycloak deletes the Keycloak and makes it again. envtest runs no
+// garbage collector, so what it owned stays.
+func (m *mixMachine) RuleRecreateKeycloak(_ hegel.TestCase) {
+	m.c.must(k8sClient.Delete(context.Background(), m.c.kc))
+	m.c.kc = &v2beta1.Keycloak{Name: m.c.kc.Name, Namespace: m.c.kc.Namespace, Spec: m.spec()}
+	m.c.must(k8sClient.Create(context.Background(), m.c.kc))
+}
+
+func (m *mixMachine) InvariantOneSetting(ht hegel.TestCase) {
+	var first *podSettings
+	for _, pod := range m.pods {
+		pod.template = ""
+		if first == nil {
+			first = &pod
+		} else if pod != *first {
+			ht.Errorf("pods of %+v and %+v run together", *first, pod)
+		}
+	}
+}
+
+// settle runs operator and controller until the server is what was asked for.
+func (m *mixMachine) settle(ht *hegel.T) {
+	m.c.change(func(kc *v2beta1.Keycloak) { kc.Annotations = nil })
+	want := settings(m.want, m.content)
+	settled := func() bool {
+		if len(m.pods) != int(m.want.instances) {
+			return false
+		}
+		for _, pod := range m.pods {
+			if pod.template = ""; pod != want {
+				return false
+			}
+		}
+		return true
+	}
+	// One act of the controller between two passes, so that the operator also
+	// sees old pods on their way out.
+	for range 30 {
+		m.RuleReconcile(ht)
+		sts := m.statefulSet()
+		b, err := json.Marshal(sts.Spec.Template)
+		m.c.must(err)
+		done := len(m.ending) == 0 && len(m.pods) == int(*sts.Spec.Replicas)
+		for _, pod := range m.pods {
+			done = done && pod.template == string(b)
+		}
+		if len(m.ending) > 0 {
+			// The pass above saw it on its way out.
+			m.endPod(slices.Sorted(maps.Keys(m.ending))[0])
+		} else if !done {
+			m.RulePodStep(ht)
+			m.InvariantOneSetting(ht)
+		} else if settled() {
+			return
+		}
+		m.RuleReport(ht)
+	}
+	ht.Fatalf("pods %+v, asked for %d of %+v", slices.Collect(maps.Values(m.pods)), m.want.instances, want)
+}
+
+// Plan step 4: no order of events runs pods of two images or two cache settings
+// together.
+func TestPropertyNoMixedPods(t *testing.T) {
+	t.Parallel()
+	namespace := testNamespace(t)
+	hegel.Test(t, func(ht *hegel.T) {
+		c := newCluster(ht, namespace)
+		m := &mixMachine{c: c, want: wanted{image: imageOne, instances: 2}, pods: map[string]podSettings{}, ending: map[string]bool{},
+			content: map[string]string{fieldObject: "a", templateObject: "a", sealedObject: "a", secretObject: "a", envFromObject: "a"}}
+		for name := range m.content {
+			m.write(name, true)
+		}
+		// The ConfigMap that shares its name with the Secret.
+		m.content[stackObject] = "a"
+		m.write(stackObject, true)
+		m.want.file = hegel.Draw(ht, hegel.SampledFrom([]string{noFile, fieldFile, templateFile, secretFile}))
+		m.want.stack = hegel.Draw(ht, hegel.SampledFrom(stacks))
+		c.kc.Spec = m.spec()
+		c.must(k8sClient.Create(context.Background(), c.kc))
+		// Every case starts from a running server.
+		m.RuleReconcile(ht)
+		for range m.want.instances {
+			m.RulePodStep(ht)
+		}
+		m.RuleReport(ht)
+
+		hegel.RunStateful(ht, m, hegel.WithStatefulStepCount(15), hegel.WithAlwaysCheckInvariants("InvariantOneSetting"))
+		m.settle(ht)
 	}, hegel.WithTestCases(cases))
 }
