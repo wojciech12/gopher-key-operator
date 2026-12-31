@@ -32,8 +32,8 @@ const (
 	managementPortName = "management"
 )
 
-// instanceLabels selects the pods and names the resources of one Keycloak.
-func instanceLabels(kc *v2beta1.Keycloak) map[string]string {
+// InstanceLabels selects the pods and names the resources of one Keycloak.
+func InstanceLabels(kc *v2beta1.Keycloak) map[string]string {
 	return map[string]string{
 		"app":                          "keycloak",
 		"app.kubernetes.io/managed-by": "keycloak-operator",

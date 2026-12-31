@@ -18,46 +18,429 @@ package controller
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	k8skeycloakorgv2beta1 "github.com/wojciech12/gopher-key-operator/api/v2beta1"
+	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
+	"github.com/wojciech12/gopher-key-operator/internal/builders"
+	"github.com/wojciech12/gopher-key-operator/internal/distconfig"
+)
+
+const (
+	fieldManager = "keycloak-operator"
+
+	// The names are the official operator's. The values are this operator's
+	// own, since the official hashes cover text made by Java's serializer.
+	secretHashAnnotation    = "operator.keycloak.org/watched-secret-hash"
+	configMapHashAnnotation = "operator.keycloak.org/watched-configmap-hash"
+	updateHashAnnotation    = "operator.keycloak.org/update-hash"
+
+	// Secrets and ConfigMaps are not watched, so a change in one is seen only
+	// when they are read again.
+	rereadAfter = 60 * time.Second
+	retryAfter  = 10 * time.Second
+
+	adminUsername = "temp-admin"
 )
 
 // KeycloakReconciler reconciles a Keycloak object
 type KeycloakReconciler struct {
+	// Client must read Secrets and ConfigMaps from the API server: the Role
+	// allows neither list nor watch of them.
 	client.Client
 	Scheme *runtime.Scheme
+	// ProxyEnv is copied to the server. See builders.StatefulSetInput.
+	ProxyEnv map[string]string
 }
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks/finalizers,verbs=update
+// +kubebuilder:rbac:groups=apps,namespace=gopher-key-operator-system,resources=statefulsets,verbs=get;list;watch;create;patch
+// +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=services,verbs=get;list;watch;create;patch
+// +kubebuilder:rbac:groups=networking.k8s.io,namespace=gopher-key-operator-system,resources=ingresses;networkpolicies,verbs=get;list;watch;create;patch;delete
+// +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=secrets,verbs=get;create
+// +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=configmaps,verbs=get
 
-// Reconcile is part of the main kubernetes reconciliation loop which aims to
-// move the current state of the cluster closer to the desired state.
-// TODO(user): Modify the Reconcile function to compare the state specified by
-// the Keycloak object against the actual cluster state, and then
-// perform operations to make the cluster state reflect the state specified by
-// the user.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.0/pkg/reconcile
+// Reconcile brings the objects a Keycloak asks for up to date and reports on
+// them in its status. A paused Keycloak is left alone, status included.
 func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	_ = logf.FromContext(ctx)
+	kc := &v2beta1.Keycloak{}
+	if err := r.Get(ctx, req.NamespacedName, kc); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	if !kc.DeletionTimestamp.IsZero() || kc.Annotations[v2beta1.PauseAnnotation] == "true" {
+		return ctrl.Result{}, nil
+	}
 
-	// TODO(user): your logic here
+	seen, err := r.apply(ctx, kc)
+	var status v2beta1.KeycloakStatus
+	if err != nil {
+		status = errorStatus(kc, err, metav1.Now())
+	} else {
+		status = observedStatus(kc, seen, metav1.Now())
+	}
+	if !equality.Semantic.DeepEqual(status, kc.Status) {
+		kc.Status = status
+		if statusErr := r.Status().Update(ctx, kc); statusErr != nil && err == nil {
+			return ctrl.Result{}, statusErr
+		}
+	}
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if !isTrue(status.Conditions, v2beta1.ConditionReady) {
+		return ctrl.Result{RequeueAfter: retryAfter}, nil
+	}
+	return ctrl.Result{RequeueAfter: rereadAfter}, nil
+}
 
-	return ctrl.Result{}, nil
+// observation is what a pass saw, for the status.
+type observation struct {
+	statefulSet       *appsv1.StatefulSet
+	missingSecrets    []string
+	missingConfigMaps []string
+	// heldImage is the image the Keycloak asks for and the StatefulSet was not
+	// given, or "".
+	heldImage string
+}
+
+func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (observation, error) {
+	var seen observation
+	// Before the StatefulSet, so that its pods never wait for the Secret or
+	// restart for it.
+	if err := r.ensureAdminSecret(ctx, kc); err != nil {
+		return seen, err
+	}
+	refs, err := r.readReferences(ctx, kc)
+	if err != nil {
+		return seen, err
+	}
+	seen.missingSecrets, seen.missingConfigMaps = refs.missingSecrets, refs.missingConfigMaps
+
+	desired, err := builders.StatefulSet(kc, builders.StatefulSetInput{
+		DefaultImage: DefaultKeycloakImage,
+		ProxyEnv:     r.ProxyEnv,
+		ProbeSecrets: refs.probeValues(kc),
+	})
+	if err != nil {
+		return seen, err
+	}
+	if desired.Spec.Template.Annotations == nil {
+		desired.Spec.Template.Annotations = map[string]string{}
+	}
+	maps.Copy(desired.Spec.Template.Annotations, refs.hashes())
+	hash, err := updateHash(kc)
+	if err != nil {
+		return seen, err
+	}
+	desired.Annotations[updateHashAnnotation] = hash
+
+	live := &appsv1.StatefulSet{}
+	err = r.Get(ctx, client.ObjectKeyFromObject(desired), live)
+	if client.IgnoreNotFound(err) != nil {
+		return seen, err
+	}
+	if err == nil {
+		seen.heldImage = holdImage(desired, live)
+	}
+
+	applied, err := r.serverSideApply(ctx, kc, desired)
+	if err != nil {
+		return seen, err
+	}
+	seen.statefulSet = &appsv1.StatefulSet{}
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(applied.Object, seen.statefulSet); err != nil {
+		return seen, err
+	}
+
+	for _, service := range []*corev1.Service{builders.Service(kc), builders.DiscoveryService(kc)} {
+		if _, err := r.serverSideApply(ctx, kc, service); err != nil {
+			return seen, err
+		}
+	}
+	if builders.IngressEnabled(kc) {
+		_, err = r.serverSideApply(ctx, kc, builders.Ingress(kc))
+	} else {
+		err = r.deleteOwned(ctx, kc, builders.IngressName(kc), &networkingv1.Ingress{})
+	}
+	if err != nil {
+		return seen, err
+	}
+	if builders.NetworkPolicyEnabled(kc) {
+		_, err = r.serverSideApply(ctx, kc, builders.NetworkPolicy(kc))
+	} else {
+		err = r.deleteOwned(ctx, kc, builders.NetworkPolicyName(kc), &networkingv1.NetworkPolicy{})
+	}
+	return seen, err
+}
+
+// holdImage keeps the running image, and the command line that goes with it, in
+// a StatefulSet that would change them: --optimized only suits the image it was
+// chosen for. It returns the image held back, or "".
+func holdImage(desired, live *appsv1.StatefulSet) string {
+	server := &desired.Spec.Template.Spec.Containers[0]
+	for _, running := range live.Spec.Template.Spec.Containers {
+		if running.Name == server.Name && running.Image != server.Image {
+			held := server.Image
+			server.Image, server.Args = running.Image, running.Args
+			if hash, ok := live.Annotations[updateHashAnnotation]; ok {
+				desired.Annotations[updateHashAnnotation] = hash
+			}
+			return held
+		}
+	}
+	return ""
+}
+
+// ensureAdminSecret creates the admin Secret when it is missing and no other is
+// named. It is never changed afterwards: Keycloak reads it only when it first
+// creates the admin, so a new password would only be wrong.
+func (r *KeycloakReconciler) ensureAdminSecret(ctx context.Context, kc *v2beta1.Keycloak) error {
+	name := distconfig.AdminSecretName(kc.Name)
+	if a := kc.Spec.BootstrapAdmin; a != nil && a.User != nil && a.User.Secret != nil && *a.User.Secret != name {
+		return nil
+	}
+	err := r.Get(ctx, client.ObjectKey{Namespace: kc.Namespace, Name: name}, &corev1.Secret{})
+	if !apierrors.IsNotFound(err) {
+		if err != nil {
+			return fmt.Errorf("could not read Secret %s: %w", name, err)
+		}
+		return nil
+	}
+	password := make([]byte, 16)
+	if _, err := rand.Read(password); err != nil {
+		return err
+	}
+	secret := &corev1.Secret{
+		Name:      name,
+		Namespace: kc.Namespace,
+		Labels:    builders.InstanceLabels(kc),
+		Type:      corev1.SecretTypeBasicAuth,
+		Data: map[string][]byte{
+			corev1.BasicAuthUsernameKey: []byte(adminUsername),
+			corev1.BasicAuthPasswordKey: []byte(hex.EncodeToString(password)),
+		},
+	}
+	if err := controllerutil.SetControllerReference(kc, secret, r.Scheme); err != nil {
+		return err
+	}
+	if err := r.Create(ctx, secret, client.FieldOwner(fieldManager)); err != nil && !apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("could not create Secret %s: %w", name, err)
+	}
+	return nil
+}
+
+// references holds the Secrets and ConfigMaps the server depends on, as read in
+// this pass. A missing one has no entry in the map and, unless every use of it
+// is optional, is named in the missing list.
+type references struct {
+	secretNames       []string
+	configMapNames    []string
+	secrets           map[string]map[string][]byte
+	configMaps        map[string]map[string][]byte
+	missingSecrets    []string
+	missingConfigMaps []string
+}
+
+// referenced returns the names of the Secrets and ConfigMaps the operator puts
+// into the pod, each with whether every use of it is optional.
+func referenced(kc *v2beta1.Keycloak) (secrets, configMaps map[string]bool) {
+	secrets, configMaps = map[string]bool{}, map[string]bool{}
+	add := func(to map[string]bool, name string, optional *bool) {
+		if was, ok := to[name]; name != "" && (!ok || was) {
+			to[name] = optional != nil && *optional
+		}
+	}
+	for _, v := range distconfig.Env(kc) {
+		if v.ValueFrom != nil && v.ValueFrom.SecretKeyRef != nil {
+			add(secrets, v.ValueFrom.SecretKeyRef.Name, v.ValueFrom.SecretKeyRef.Optional)
+		}
+	}
+	if h := kc.Spec.HTTP; h != nil && h.TLSSecret != nil {
+		add(secrets, *h.TLSSecret, nil)
+	}
+	for _, t := range kc.Spec.Truststores {
+		if t.Secret != nil {
+			add(secrets, t.Secret.Name, t.Secret.Optional)
+		} else if t.ConfigMap != nil {
+			add(configMaps, t.ConfigMap.Name, t.ConfigMap.Optional)
+		}
+	}
+	if c := kc.Spec.Cache; c != nil && c.ConfigMapFile != nil {
+		add(configMaps, c.ConfigMapFile.Name, c.ConfigMapFile.Optional)
+	}
+	return secrets, configMaps
+}
+
+func (r *KeycloakReconciler) readReferences(ctx context.Context, kc *v2beta1.Keycloak) (references, error) {
+	secrets, configMaps := referenced(kc)
+	refs := references{
+		secretNames:    slices.Sorted(maps.Keys(secrets)),
+		configMapNames: slices.Sorted(maps.Keys(configMaps)),
+		secrets:        map[string]map[string][]byte{},
+		configMaps:     map[string]map[string][]byte{},
+	}
+
+	for _, name := range refs.secretNames {
+		secret := &corev1.Secret{}
+		err := r.Get(ctx, client.ObjectKey{Namespace: kc.Namespace, Name: name}, secret)
+		switch {
+		case err == nil:
+			refs.secrets[name] = secret.Data
+		case !apierrors.IsNotFound(err):
+			return refs, fmt.Errorf("could not read Secret %s: %w", name, err)
+		case !secrets[name]:
+			refs.missingSecrets = append(refs.missingSecrets, name)
+		}
+	}
+	for _, name := range refs.configMapNames {
+		configMap := &corev1.ConfigMap{}
+		err := r.Get(ctx, client.ObjectKey{Namespace: kc.Namespace, Name: name}, configMap)
+		switch {
+		case err == nil:
+			data := map[string][]byte{}
+			maps.Copy(data, configMap.BinaryData)
+			for key, value := range configMap.Data {
+				data[key] = []byte(value)
+			}
+			refs.configMaps[name] = data
+		case !apierrors.IsNotFound(err):
+			return refs, fmt.Errorf("could not read ConfigMap %s: %w", name, err)
+		case !configMaps[name]:
+			refs.missingConfigMaps = append(refs.missingConfigMaps, name)
+		}
+	}
+	return refs, nil
+}
+
+// probeValues returns the Secret values of the additionalOptions, among which
+// the StatefulSet builder finds those that decide where the probes go.
+func (refs references) probeValues(kc *v2beta1.Keycloak) map[builders.SecretKey]string {
+	values := map[builders.SecretKey]string{}
+	for _, o := range kc.Spec.AdditionalOptions {
+		if o.Secret == nil {
+			continue
+		}
+		if value, ok := refs.secrets[o.Secret.Name][o.Secret.Key]; ok {
+			values[builders.SecretKey{Name: o.Secret.Name, Key: o.Secret.Key}] = string(value)
+		}
+	}
+	return values
+}
+
+// hashes returns the pod template annotations that change with the content of
+// what the server reads, so that such a change rolls the pods.
+func (refs references) hashes() map[string]string {
+	annotations := map[string]string{}
+	if len(refs.secretNames) > 0 {
+		annotations[secretHashAnnotation] = contentHash(refs.secretNames, refs.secrets)
+	}
+	if len(refs.configMapNames) > 0 {
+		annotations[configMapHashAnnotation] = contentHash(refs.configMapNames, refs.configMaps)
+	}
+	return annotations
+}
+
+// contentHash covers each name, whether it exists, and its keys and values.
+// Every part carries its length, so that no two contents read as the same bytes.
+func contentHash(names []string, contents map[string]map[string][]byte) string {
+	var b []byte
+	part := func(p []byte) {
+		b = fmt.Appendf(b, "%d:%s", len(p), p)
+	}
+	for _, name := range names {
+		part([]byte(name))
+		data, found := contents[name]
+		if !found {
+			b = append(b, '-')
+			continue
+		}
+		b = fmt.Appendf(b, "%d;", len(data))
+		for _, key := range slices.Sorted(maps.Keys(data)) {
+			part([]byte(key))
+			part(data[key])
+		}
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// updateHash covers the spec without the fields the official operator leaves
+// out of its own, which can change without the server being updated.
+func updateHash(kc *v2beta1.Keycloak) (string, error) {
+	spec := kc.Spec.DeepCopy()
+	spec.Instances, spec.Resources, spec.NetworkPolicy, spec.Ingress, spec.ImagePullSecrets = nil, nil, nil, nil, nil
+	b, err := json.Marshal(spec)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// serverSideApply makes kc the owner of obj and applies it, taking over fields
+// another manager set. It returns the object as the API server has it.
+func (r *KeycloakReconciler) serverSideApply(ctx context.Context, kc *v2beta1.Keycloak, obj client.Object) (*unstructured.Unstructured, error) {
+	if err := controllerutil.SetControllerReference(kc, obj, r.Scheme); err != nil {
+		return nil, err
+	}
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
+	if err != nil {
+		return nil, err
+	}
+	u := &unstructured.Unstructured{Object: content}
+	// Written out for a typed object, though nobody set them.
+	unstructured.RemoveNestedField(u.Object, "status")
+	unstructured.RemoveNestedField(u.Object, "metadata", "creationTimestamp")
+	unstructured.RemoveNestedField(u.Object, "spec", "template", "metadata", "creationTimestamp")
+	err = r.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(fieldManager), client.ForceOwnership)
+	if err != nil {
+		return nil, fmt.Errorf("could not apply %s %s: %w", u.GetKind(), obj.GetName(), err)
+	}
+	return u, nil
+}
+
+// deleteOwned deletes the object of that name if kc controls it. One that
+// someone else made under the same name stays.
+func (r *KeycloakReconciler) deleteOwned(ctx context.Context, kc *v2beta1.Keycloak, name string, obj client.Object) error {
+	err := r.Get(ctx, client.ObjectKey{Namespace: kc.Namespace, Name: name}, obj)
+	if err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if !metav1.IsControlledBy(obj, kc) {
+		return nil
+	}
+	uid := obj.GetUID()
+	return client.IgnoreNotFound(r.Delete(ctx, obj, client.Preconditions{UID: &uid}))
 }
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *KeycloakReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&k8skeycloakorgv2beta1.Keycloak{}).
+		For(&v2beta1.Keycloak{}).
+		Owns(&appsv1.StatefulSet{}).
+		Owns(&corev1.Service{}).
+		Owns(&networkingv1.Ingress{}).
+		Owns(&networkingv1.NetworkPolicy{}).
 		Named("keycloak").
 		Complete(r)
 }

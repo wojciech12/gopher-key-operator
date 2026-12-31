@@ -39,6 +39,22 @@ var defaults = []v2beta1.ValueOrSecret{
 	{Name: "cache", Value: new("ispn")},
 }
 
+// FirstClass lists the options that spec fields set. Naming one in
+// additionalOptions draws a warning.
+var FirstClass = []string{
+	"hostname", "hostname-admin", "hostname-admin-url", "hostname-strict",
+	"hostname-strict-backchannel", "hostname-backchannel-dynamic",
+	"features", "features-disabled", "transaction-xa-enabled",
+	"http-enabled", "http-port", "https-port",
+	"https-certificate-file", "https-certificate-key-file",
+	"db", "db-username", "db-password", "db-url-database", "db-url-host",
+	"db-url-port", "db-schema", "db-url",
+	"db-pool-initial-size", "db-pool-min-size", "db-pool-max-size",
+	"cache-config-file", "proxy-headers",
+	"bootstrap-admin-username", "bootstrap-admin-password",
+	"bootstrap-admin-client-id", "bootstrap-admin-client-secret",
+}
+
 // Env returns the environment that kc's options ask for. Of two variables with
 // one name the first wins, in this order: unsupported.podTemplate, first-class
 // fields, additionalOptions with the defaults. The official operator's fourth
@@ -187,7 +203,7 @@ func firstClass(kc *v2beta1.Keycloak) []corev1.EnvVar {
 // Secret the operator creates.
 func (o *options) bootstrapAdmin(kc *v2beta1.Keycloak) {
 	admin := kc.Spec.BootstrapAdmin
-	secret := adminSecretName(kc.Name)
+	secret := AdminSecretName(kc.Name)
 	if admin != nil && admin.User != nil && admin.User.Secret != nil {
 		secret = *admin.User.Secret
 	}
@@ -259,9 +275,9 @@ func envName(option string) string {
 	return b.String()
 }
 
-// adminSecretName is the official operator's name for the admin Secret:
+// AdminSecretName is the official operator's name for the admin Secret:
 // "<name>-initial-admin" passed through fabric8 7.8.0's sanitizeName.
-func adminSecretName(keycloak string) string {
+func AdminSecretName(keycloak string) string {
 	// keycloak is an object name, so only its dots are invalid in a label.
 	name := strings.ReplaceAll(keycloak+"-initial-admin", ".", "-")
 	// A name that was not cut ends in "admin"; a cut one may end in "-".
