@@ -131,11 +131,16 @@ func (r *KeycloakReconciler) cacheVariables(ctx context.Context, namespace strin
 			}
 		}
 	}
+	// The kubelet puts earlier variables into $(NAME).
+	var earlier []string
 	for _, v := range server.Env {
+		if v.ValueFrom == nil {
+			earlier = append(earlier, "$("+v.Name+")", v.Value)
+		}
 		if !strings.HasPrefix(v.Name, cacheVarPrefix) {
 			continue
 		}
-		value := v.Value
+		value := strings.NewReplacer(earlier...).Replace(v.Value)
 		if from := v.ValueFrom; from != nil {
 			var data map[string][]byte
 			var key string
