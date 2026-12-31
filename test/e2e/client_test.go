@@ -275,12 +275,19 @@ func describeClients() {
 		hasErrors := func(name string) string {
 			return status(name, `{.status.conditions[?(@.type=="HasErrors")].status}`)
 		}
+		// The client resources as they were while they existed, for the search
+		// for secrets; the steps delete them all before it.
+		var resources strings.Builder
+		keep := func() {
+			resources.WriteString(mustKubectl("get", "keycloakoidcclient", "-o", "yaml"))
+		}
 		written := func(name string) {
 			EventuallyWithOffset(1, func(g Gomega) {
 				g.Expect(hasErrors(name)).To(Equal("False"), problem(name))
 				g.Expect(status(name, "{.status.observedGeneration}")).To(
 					Equal(status(name, "{.metadata.generation}")))
 			}, 3*time.Minute).Should(Succeed())
+			keep()
 		}
 
 		BeforeAll(func() {
@@ -396,6 +403,7 @@ func describeClients() {
 			patchKeycloak(`{"spec":{"admin":null}}`)
 			Eventually(func() string { return problem("web-app") }, 2*time.Minute).Should(
 				ContainSubstring("certificate required"))
+			keep()
 			patchKeycloak(`{"spec":{"admin":{"tlsSecret":"real-client-tls"}}}`)
 			written("web-app")
 		})
@@ -405,6 +413,7 @@ func describeClients() {
 				map[string]any{"clientId": "theirs", "description": "made by hand"}, nil)
 			apply(clientManifest("theirs", clientRealm, redirect, ""))
 			Eventually(func() string { return problem("theirs") }).Should(ContainSubstring("take-over"))
+			keep()
 			Expect(api.client(clientRealm, "theirs")["description"]).To(Equal("made by hand"))
 			Expect(status("theirs", "{.metadata.finalizers}")).To(BeEmpty())
 
@@ -428,6 +437,7 @@ func describeClients() {
 		It("does no more than its account may", func() {
 			apply(clientManifest("elsewhere", otherRealm, redirect, ""))
 			Eventually(func() string { return problem("elsewhere") }).Should(ContainSubstring("403"))
+			keep()
 			Expect(api.client(otherRealm, "elsewhere")).To(BeNil())
 			Expect(status("elsewhere", "{.metadata.finalizers}")).To(BeEmpty())
 
@@ -455,6 +465,7 @@ func describeClients() {
 			api.call(http.MethodDelete, mappings, []any{role}, nil)
 			mustKubectl("delete", "keycloakoidcclient", "web-app", "--wait=false")
 			Eventually(func() string { return problem("web-app") }).Should(ContainSubstring("403"))
+			keep()
 			Expect(api.client(clientRealm, "web-app")).NotTo(BeNil())
 
 			api.call(http.MethodPost, mappings, []any{role}, nil)
@@ -479,7 +490,9 @@ func describeClients() {
 		})
 
 		It("shows no secret in a status, an event or the log", func() {
-			shown := mustKubectl("get", "keycloakoidcclient,keycloak", "-o", "yaml") +
+			Expect(resources.String()).To(And(
+				ContainSubstring("type: HasErrors"), ContainSubstring("certificate required")))
+			shown := resources.String() + mustKubectl("get", "keycloak", "-o", "yaml") +
 				mustKubectl("get", "events", "-o", "yaml") +
 				mustKubectl("logs", "deployment/gopher-key-operator-controller-manager")
 			// The log is there to be searched.
