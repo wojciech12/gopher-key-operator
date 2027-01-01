@@ -1,0 +1,41 @@
+# The alerts, tested by "make test-alerts", which takes all below "spec:". Keep spec last.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: gopher-key-operator-alerts
+  namespace: gopher-key-operator-system
+spec:
+  groups:
+  - name: gopher-key-operator
+    rules:
+    # Longer than an update that stops all servers takes.
+    - alert: KeycloakNotReady
+      expr: keycloak_operator_instance_ready == 0
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: Keycloak {{ $labels.namespace }}/{{ $labels.name }} is not ready
+        description: See "kubectl -n {{ $labels.namespace }} describe keycloak {{ $labels.name }}".
+    - alert: KeycloakReconcileErrors
+      expr: keycloak_operator_instance_error == 1
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: The operator keeps failing on Keycloak {{ $labels.namespace }}/{{ $labels.name }}
+        description: The HasErrors condition says why. Changes to the Keycloak may not take effect.
+    # Without the operator there are no series, and the two alerts above say nothing.
+    - alert: KeycloakOperatorAbsent
+      expr: >-
+        absent(up{namespace="gopher-key-operator-system",
+        job="gopher-key-operator-controller-manager-metrics-service"} == 1)
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: Prometheus cannot scrape the Keycloak operator
+        description: It is not running, or the scrape fails. Keycloaks are neither updated nor watched.

@@ -41,6 +41,9 @@ jobs:
           go mod tidy
           make test
 
+      - name: Test the alerts
+        run: make test-alerts
+
       - name: Check the CRDs against the official ones of the pinned Keycloak release
         run: hack/release/crd-check.sh
 

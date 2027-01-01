@@ -49,6 +49,40 @@ official operator does not do. While servers are ready, `kubectl drain` and othe
   it for that.
 * Scaling, and the stop of all servers before an image or cache change, are not evictions and are not limited.
 
+## Metrics and alerts
+
+The operator serves Prometheus metrics over HTTPS, and only to a caller that may `get` the path `/metrics`. Beside
+those of controller-runtime there are, for each `Keycloak`:
+
+| Metric | Value |
+|---|---|
+| `keycloak_operator_instance_ready` | 1 while its `Ready` condition is `True`, else 0 |
+| `keycloak_operator_instance_error` | 1 while its `HasErrors` condition is `True`, else 0 |
+| `keycloak_operator_replicas` | its servers: `state="desired"` by the spec, `state="ready"` ready |
+
+They repeat the status, so while a pass fails, readiness and ready replicas stay as last seen. A paused `Keycloak` has
+none and raises no alert, and neither does one of zero instances.
+
+The overlay [`config/prometheus`](config/prometheus) installs the operator with a ServiceMonitor that checks the
+certificate, the right to scrape and three alerts. It is in versions after 0.1.0 and needs
+[cert-manager](https://cert-manager.io) and the [Prometheus Operator](https://prometheus-operator.dev):
+
+```sh
+kubectl apply --server-side -k "https://github.com/wojciech12/gopher-key-operator//config/prometheus?ref=<version>"
+```
+
+* The right to scrape goes to the service account `prometheus-k8s` in `monitoring`, as kube-prometheus has it. Change
+  [`scrape_binding.yaml`](config/prometheus/scrape_binding.yaml) for another.
+* Your Prometheus must select the ServiceMonitor and PrometheusRule of `gopher-key-operator-system`. Some installs
+  select only objects with a label of their own.
+* Prometheus only raises alerts. Alertmanager sends them to someone, as you configure it.
+
+| Alert | When |
+|---|---|
+| `KeycloakNotReady` | a `Keycloak` is not ready for 5 minutes |
+| `KeycloakReconcileErrors` | the operator keeps failing on a `Keycloak` for 15 minutes |
+| `KeycloakOperatorAbsent` | Prometheus has not scraped the operator for 5 minutes |
+
 ## Importing a realm
 
 A `KeycloakRealmImport` imports one realm into a `Keycloak` in the same namespace, once, when that server first

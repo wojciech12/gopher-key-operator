@@ -1,0 +1,17 @@
+# Lets Prometheus read /metrics. Change the subject to the service account your Prometheus runs as;
+# this one is that of kube-prometheus.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: gopher-key-operator-metrics-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: gopher-key-operator-metrics-reader
+subjects:
+- kind: ServiceAccount
+  name: prometheus-k8s
+  namespace: monitoring

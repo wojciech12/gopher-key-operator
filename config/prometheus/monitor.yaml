@@ -1,4 +1,3 @@
-# Prometheus Monitor Service (Metrics)
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -6,21 +5,24 @@ metadata:
     control-plane: controller-manager
     app.kubernetes.io/name: gopher-key-operator
     app.kubernetes.io/managed-by: kustomize
-  name: controller-manager-metrics-monitor
-  namespace: system
+  name: gopher-key-operator-controller-manager-metrics-monitor
+  namespace: gopher-key-operator-system
 spec:
   endpoints:
-    - path: /metrics
-      port: https # Ensure this is the name of the port that exposes HTTPS metrics
-      scheme: https
-      bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
-      tlsConfig:
-        # TODO(user): The option insecureSkipVerify: true is not recommended for production since it disables
-        # certificate verification, exposing the system to potential man-in-the-middle attacks.
-        # For production environments, it is recommended to use cert-manager for automatic TLS certificate management.
-        # To apply this configuration, enable cert-manager and use the patch located at config/prometheus/servicemonitor_tls_patch.yaml,
-        # which securely references the certificate from the 'metrics-server-cert' secret.
-        insecureSkipVerify: true
+  - path: /metrics
+    port: https
+    scheme: https
+    # The operator answers only a caller that may get /metrics: see scrape_binding.yaml.
+    bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    # The namespace label of keycloak_operator_* says where the Keycloak is. Without this, Prometheus
+    # would keep its own, of the operator, and rename that one to exported_namespace.
+    honorLabels: true
+    tlsConfig:
+      serverName: gopher-key-operator-controller-manager-metrics-service.gopher-key-operator-system.svc
+      ca:
+        secret:
+          name: metrics-server-cert
+          key: ca.crt
   selector:
     matchLabels:
       control-plane: controller-manager

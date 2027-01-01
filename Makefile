@@ -75,6 +75,16 @@ test: manifests generate fmt vet setup-envtest ## Run tests.
 # - CERT_MANAGER_INSTALL_SKIP=true
 KIND_CLUSTER ?= gopher-key-operator-test-e2e
 
+# promtool reads rule files, so it gets the spec of the PrometheusRule. The overlay must build too.
+.PHONY: test-alerts
+test-alerts: kustomize promtool ## Test the Prometheus alerts.
+	"$(KUSTOMIZE)" build config/prometheus > /dev/null
+	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+	sed '1,/^spec:/d; s/^  //' config/prometheus/rules.yaml > "$$tmp/rules.yaml"; \
+	cp config/prometheus/alerts_test.yaml "$$tmp/"; \
+	"$(PROMTOOL)" check rules "$$tmp/rules.yaml"; \
+	"$(PROMTOOL)" test rules "$$tmp/alerts_test.yaml"
+
 .PHONY: setup-test-e2e
 setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
 	@command -v "$(KIND)" >/dev/null 2>&1 || { \
@@ -189,10 +199,13 @@ KUSTOMIZE ?= $(LOCALBIN)/kustomize
 CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
 ENVTEST ?= $(LOCALBIN)/setup-envtest
 GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
+PROMTOOL ?= $(LOCALBIN)/promtool
 
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.8.3
 CONTROLLER_TOOLS_VERSION ?= v0.23.0
+# The Go module version of Prometheus 3.17.0.
+PROMTOOL_VERSION ?= v0.317.0
 
 #ENVTEST_VERSION is the controller-runtime version to use for setup-envtest, derived from go.mod
 ENVTEST_VERSION ?= $(shell v='$(call gomodver,sigs.k8s.io/controller-runtime)'; \
@@ -230,6 +243,11 @@ setup-envtest: envtest ## Download the binaries required for ENVTEST in the loca
 envtest: $(ENVTEST) ## Download setup-envtest locally if necessary.
 $(ENVTEST): $(LOCALBIN)
 	$(call go-install-tool,$(ENVTEST),sigs.k8s.io/controller-runtime/tools/setup-envtest,$(ENVTEST_VERSION))
+
+.PHONY: promtool
+promtool: $(PROMTOOL) ## Download promtool locally if necessary.
+$(PROMTOOL): $(LOCALBIN)
+	$(call go-install-tool,$(PROMTOOL),github.com/prometheus/prometheus/cmd/promtool,$(PROMTOOL_VERSION))
 
 .PHONY: golangci-lint
 golangci-lint: $(GOLANGCI_LINT) ## Download golangci-lint locally if necessary.

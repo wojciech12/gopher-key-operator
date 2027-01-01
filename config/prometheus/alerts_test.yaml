@@ -1,0 +1,76 @@
+# Run with "make test-alerts".
+rule_files:
+- rules.yaml
+evaluation_interval: 1m
+tests:
+# A Keycloak that stops, and comes back.
+- interval: 1m
+  input_series:
+  - series: keycloak_operator_instance_ready{namespace="sso", name="main"}
+    values: 1x2 0x9 1x3
+  alert_rule_test:
+  - eval_time: 7m
+    alertname: KeycloakNotReady
+    exp_alerts: []
+  - eval_time: 8m
+    alertname: KeycloakNotReady
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        namespace: sso
+        name: main
+      exp_annotations:
+        summary: Keycloak sso/main is not ready
+        description: See "kubectl -n sso describe keycloak main".
+  - eval_time: 13m
+    alertname: KeycloakNotReady
+    exp_alerts: []
+# An error that passes, and one that lasts.
+- interval: 1m
+  input_series:
+  - series: keycloak_operator_instance_error{namespace="sso", name="passing"}
+    values: 1x10 0 1x10
+  - series: keycloak_operator_instance_error{namespace="sso", name="lasting"}
+    values: 1x20 0x2
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: KeycloakReconcileErrors
+    exp_alerts: []
+  - eval_time: 20m
+    alertname: KeycloakReconcileErrors
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        namespace: sso
+        name: lasting
+      exp_annotations:
+        summary: The operator keeps failing on Keycloak sso/lasting
+        description: The HasErrors condition says why. Changes to the Keycloak may not take effect.
+  - eval_time: 22m
+    alertname: KeycloakReconcileErrors
+    exp_alerts: []
+# An operator that is scraped, fails to be, comes back, and is gone altogether.
+- interval: 1m
+  input_series:
+  - series: up{namespace="gopher-key-operator-system", job="gopher-key-operator-controller-manager-metrics-service"}
+    values: 1x2 0x9 1x2 stale
+  alert_rule_test:
+  - eval_time: 7m
+    alertname: KeycloakOperatorAbsent
+    exp_alerts: []
+  - eval_time: 8m
+    alertname: KeycloakOperatorAbsent
+    exp_alerts:
+    - &absent
+      exp_labels:
+        severity: critical
+      exp_annotations:
+        summary: Prometheus cannot scrape the Keycloak operator
+        description: It is not running, or the scrape fails. Keycloaks are neither updated nor watched.
+  - eval_time: 13m
+    alertname: KeycloakOperatorAbsent
+    exp_alerts: []
+  - eval_time: 21m
+    alertname: KeycloakOperatorAbsent
+    exp_alerts:
+    - *absent
