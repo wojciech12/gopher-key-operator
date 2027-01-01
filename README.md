@@ -43,7 +43,8 @@ The operator gives each `Keycloak` a `PodDisruptionBudget` named `<keycloak name
 official operator does not do. While servers are ready, `kubectl drain` and other evictions take one at a time.
 
 * A single server can still be drained, and is down until its new pod is ready.
-* A server that is not ready can always be evicted, so broken servers do not block a drain.
+* A server that is not ready can always be evicted. A ready one can be evicted only while all the others are ready,
+  so while one server stays broken, a drain of a ready server's node waits.
 * To set other limits, make your own `PodDisruptionBudget` for the pods. The operator then removes its own, since
   Kubernetes refuses every eviction of a pod that two budgets cover. A paused `Keycloak` is left alone, so unpause
   it for that.

@@ -167,6 +167,20 @@ var _ = Describe("Keycloak Controller", func() {
 		}))
 	})
 
+	It("puts its disruption budget back after an edit to minAvailable", func() {
+		pass()
+		budget := &policyv1.PodDisruptionBudget{}
+		Expect(get("keycloak-sample-disruption-budget", budget)).To(Succeed())
+		update := budget.DeepCopy()
+		update.Spec.MaxUnavailable, update.Spec.MinAvailable = nil, new(intstr.FromInt32(1))
+		Expect(k8sClient.Update(ctx, update)).To(Succeed())
+
+		pass()
+		Expect(get("keycloak-sample-disruption-budget", budget)).To(Succeed())
+		Expect(budget.Spec.MinAvailable).To(BeNil())
+		Expect(budget.Spec.MaxUnavailable).To(Equal(new(intstr.FromInt32(1))))
+	})
+
 	// Kubernetes refuses every eviction of a pod that two budgets cover.
 	It("makes no disruption budget while someone else's covers a server", func() {
 		theirs := func(name string, selector map[string]string) *policyv1.PodDisruptionBudget {

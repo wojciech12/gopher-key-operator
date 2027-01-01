@@ -16,7 +16,8 @@ func DisruptionBudgetName(kc *v2beta1.Keycloak) string {
 // DisruptionBudget returns the PodDisruptionBudget, which lets one server at a
 // time be evicted. A count of unavailable servers, unlike a count that must
 // stay available, still lets a single server be drained. A server that is not
-// ready may always be evicted, so that broken ones never block a drain.
+// ready may always be evicted; a ready one only while all the others are ready.
+// The official operator makes no such object.
 func DisruptionBudget(kc *v2beta1.Keycloak) *policyv1.PodDisruptionBudget {
 	return &policyv1.PodDisruptionBudget{
 		APIVersion: "policy/v1", Kind: "PodDisruptionBudget",

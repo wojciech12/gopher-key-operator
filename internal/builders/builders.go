@@ -1,5 +1,6 @@
 // Package builders returns the objects a Keycloak asks for, as the official
-// operator builds them at release 26.8.4. The builders make no API calls and
+// operator builds them at release 26.8.4, except the PodDisruptionBudget, which
+// it does not make. The builders make no API calls and
 // never change the Keycloak they are given. Owner references and the hashes of
 // referenced Secrets and ConfigMaps are not set here.
 //

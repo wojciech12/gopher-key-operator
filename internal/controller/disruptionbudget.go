@@ -29,11 +29,20 @@ func (r *KeycloakReconciler) ensureDisruptionBudget(ctx context.Context, kc *v2b
 	for _, budget := range budgets.Items {
 		if budget.Name == ours.Name && (metav1.IsControlledBy(&budget, kc) ||
 			budget.Labels[managedByLabel] == ours.Labels[managedByLabel]) {
+			// The API server refuses it beside maxUnavailable, and the apply
+			// cannot remove what someone else set.
+			if budget.Spec.MinAvailable != nil {
+				err := r.Delete(ctx, &budget, client.Preconditions{UID: &budget.UID})
+				if client.IgnoreNotFound(err) != nil {
+					return fmt.Errorf("could not delete PodDisruptionBudget %s: %w", budget.Name, err)
+				}
+			}
 			continue
 		}
 		selector, err := metav1.LabelSelectorAsSelector(budget.Spec.Selector)
+		// Kubernetes leaves such a budget out when it evicts.
 		if err != nil {
-			return fmt.Errorf("could not read the selector of PodDisruptionBudget %s: %w", budget.Name, err)
+			continue
 		}
 		if slices.ContainsFunc(podLabels, func(pod labels.Set) bool { return selector.Matches(pod) }) {
 			return r.deleteOwned(ctx, kc, ours.Name, &policyv1.PodDisruptionBudget{})
