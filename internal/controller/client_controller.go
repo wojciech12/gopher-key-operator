@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -51,7 +52,9 @@ const (
 	secretVersionAnnotation = "operator.keycloak.org/client-secret-version"
 
 	clientAdminFeature = "client-admin-api:v2"
-	previewFeature     = "preview"
+	// The server refuses a versioned name among the disabled features.
+	clientAdminUnversioned = "client-admin-api"
+	previewFeature         = "preview"
 
 	// The keys of the Secret <keycloak>-admin, as the official operator has them.
 	adminClientIDKey     = "client-id"
@@ -64,6 +67,8 @@ type clientKind interface {
 	newResource() v2alpha1.ClientResource
 	// finalizer marks a resource that owns its client on the server.
 	finalizer() string
+	// protocol is that of the clients of the kind.
+	protocol() string
 	// desired returns what the resource asks to be written.
 	desired(ctx context.Context, c client.Reader, res v2alpha1.ClientResource) (desiredClient, error)
 }
@@ -73,6 +78,9 @@ type desiredClient struct {
 	// secret is the client secret within body, and secretVersion the
 	// resourceVersion of its Secret; both are "" without one.
 	secret, secretVersion string
+	// update returns what to write over a client the server has, in place of
+	// body; nil if body is written there too.
+	update func(found []byte) ([]byte, error)
 }
 
 // clientReconciler keeps the client of a resource on its server.
@@ -119,7 +127,7 @@ func (r clientReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		if featureEnabled(kc) {
 			api, err := r.connect(ctx, kc)
 			if err == nil {
-				err = api.Delete(ctx, res.Reference().Realm, res.GetName())
+				err = r.delete(ctx, api, res)
 			}
 			if err != nil {
 				return r.failed(ctx, res, err)
@@ -137,6 +145,27 @@ func (r clientReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	return ctrl.Result{RequeueAfter: rereadAfter}, r.report(ctx, res, status)
 }
 
+// delete deletes the client of the resource. One of the other kind's protocol
+// stays: a resource keeps its claim if its first write got no answer, and a
+// resource of the other kind may have made a client of that name since.
+func (r clientReconciler) delete(ctx context.Context, api *adminapi.API, res v2alpha1.ClientResource) error {
+	realm, id := res.Reference().Realm, res.GetName()
+	uuid, found, err := api.Find(ctx, realm, id)
+	if err != nil || uuid == "" || protocolOf(found) != r.kind.protocol() {
+		return err
+	}
+	return api.Delete(ctx, realm, id)
+}
+
+// protocolOf returns the protocol of a client as the server has it, or "".
+func protocolOf(found []byte) string {
+	var answer struct {
+		Protocol string `json:"protocol"`
+	}
+	_ = json.Unmarshal(found, &answer)
+	return answer.Protocol
+}
+
 // write brings the client on the server up to date and returns its identifier.
 func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v2alpha1.ClientResource) (string, error) {
 	if !featureEnabled(kc) {
@@ -151,7 +180,7 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 		return "", err
 	}
 	realm, id := res.Reference().Realm, res.GetName()
-	uuid, err := api.Find(ctx, realm, id)
+	uuid, found, err := api.Find(ctx, realm, id)
 	if err != nil {
 		return "", err
 	}
@@ -178,7 +207,13 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 		res.GetAnnotations()[secretVersionAnnotation] == desired.secretVersion {
 		return uuid, nil
 	}
-	saved, err := api.Put(ctx, realm, id, desired.body, desired.secret)
+	body := desired.body
+	if uuid != "" && desired.update != nil {
+		if body, err = desired.update(found); err != nil {
+			return "", err
+		}
+	}
+	saved, err := api.Put(ctx, realm, id, body, desired.secret)
 	if err != nil {
 		// The claim on a new client goes if the server refused to make it. After
 		// any other failure the write may have made it.
@@ -208,7 +243,7 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 
 func featureEnabled(kc *v2beta1.Keycloak) bool {
 	f := kc.Spec.Features
-	if f == nil || slices.Contains(f.Disabled, clientAdminFeature) {
+	if f == nil || slices.Contains(f.Disabled, clientAdminUnversioned) {
 		return false
 	}
 	return slices.Contains(f.Enabled, clientAdminFeature) || slices.Contains(f.Enabled, previewFeature)

@@ -3,4 +3,5 @@ resources:
 - v2beta1_keycloak.yaml
 - v2beta1_keycloakrealmimport.yaml
 - v2alpha1_keycloakoidcclient.yaml
+- v2alpha1_keycloaksamlclient.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

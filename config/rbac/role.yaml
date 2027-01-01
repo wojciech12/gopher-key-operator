@@ -55,6 +55,7 @@ rules:
   - k8s.keycloak.org
   resources:
   - keycloakoidcclients
+  - keycloaksamlclients
   verbs:
   - get
   - list
@@ -66,12 +67,14 @@ rules:
   - keycloakoidcclients/finalizers
   - keycloakrealmimports/finalizers
   - keycloaks/finalizers
+  - keycloaksamlclients/finalizers
   verbs:
   - update
 - apiGroups:
   - k8s.keycloak.org
   resources:
   - keycloakoidcclients/status
+  - keycloaksamlclients/status
   verbs:
   - patch
 - apiGroups:

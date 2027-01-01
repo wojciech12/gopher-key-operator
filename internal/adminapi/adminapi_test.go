@@ -72,7 +72,7 @@ func call(url, operation, id, account, secret, path string) error {
 	}
 	switch operation {
 	case find:
-		_, err = api.Find(ctx, "realm", "client")
+		_, _, err = api.Find(ctx, "realm", "client")
 	case put:
 		_, err = api.Put(ctx, "realm", "client", []byte("{}"), secret)
 	default:
@@ -198,7 +198,7 @@ func TestFoundClientWithoutAnIdentifierIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	uuid, err := api.Find(context.Background(), "realm", "client")
+	uuid, _, err := api.Find(context.Background(), "realm", "client")
 	want := "could not look up the client: the server's answer has no uuid"
 	if err == nil || err.Error() != want {
 		t.Fatalf("uuid %q and error %v, want %s", uuid, err, want)

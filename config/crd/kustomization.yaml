@@ -5,6 +5,7 @@ resources:
 - bases/k8s.keycloak.org_keycloaks.yaml
 - bases/k8s.keycloak.org_keycloakrealmimports.yaml
 - bases/k8s.keycloak.org_keycloakoidcclients.yaml
+- bases/k8s.keycloak.org_keycloaksamlclients.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:

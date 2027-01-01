@@ -23,9 +23,11 @@ has a ready replica. See [the sample](config/samples/v2beta1_keycloakrealmimport
 
 ## Declaring a client
 
-A `KeycloakOIDCClient` keeps one OpenID Connect client in a realm of a `Keycloak` in the same namespace. Its name
-is the client's ID, and its fields are those of the official operator. See
-[the sample](config/samples/v2alpha1_keycloakoidcclient.yaml).
+A `KeycloakOIDCClient` keeps one OpenID Connect client, and a `KeycloakSAMLClient` one SAML client, in a realm of a
+`Keycloak` in the same namespace. Its name is the client's ID, and its fields are those of the official operator.
+See the [OIDC sample](config/samples/v2alpha1_keycloakoidcclient.yaml) and the
+[SAML sample](config/samples/v2alpha1_keycloaksamlclient.yaml). A SAML service whose ID is no Kubernetes name, such
+as a URL, cannot be declared; keep it in a realm import or make it in Keycloak.
 
 The server needs:
 
@@ -45,7 +47,14 @@ certificate, name a TLS Secret in `spec.admin.tlsSecret` of the `Keycloak`. With
 probes of the kubelet have no certificate.
 
 * `realm` is printable ASCII and not `master`.
-* A client secret is read from a Secret with the label `operator.keycloak.org/kind: KeycloakOIDCClient`.
+* A `KeycloakOIDCClient` and a `KeycloakSAMLClient` of one name in one realm name the same client. The server does
+  not change a client's protocol, so the second of them is refused. Deleting a resource never deletes a client of the other
+  protocol.
+* A `KeycloakSAMLClient` field with a single value that is not set takes the server's default when the client is
+  made, and **keeps the server's value when it is written again**; removing the field from the resource does not
+  reset it. A list that is not set is emptied. A new SAML client requires signed requests unless
+  `clientSignatureRequired` is `false`.
+* An OIDC client secret is read from a Secret with the label `operator.keycloak.org/kind: KeycloakOIDCClient`.
 * The server is written when the resource or its client secret changes, or when the client is missing. **A change
   made by hand in Keycloak stays** until then. The annotation `operator.keycloak.org/client-secret-version`
   records which version of the client Secret was written.
