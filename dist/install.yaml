@@ -10497,12 +10497,8 @@ rules:
   - leases
   verbs:
   - get
-  - list
-  - watch
   - create
   - update
-  - patch
-  - delete
 - apiGroups:
   - ""
   resources:
@@ -10576,15 +10572,6 @@ rules:
 - apiGroups:
   - k8s.keycloak.org
   resources:
-  - keycloakoidcclients/finalizers
-  - keycloakrealmimports/finalizers
-  - keycloaks/finalizers
-  - keycloaksamlclients/finalizers
-  verbs:
-  - update
-- apiGroups:
-  - k8s.keycloak.org
-  resources:
   - keycloakoidcclients/status
   - keycloaksamlclients/status
   verbs:
@@ -10593,6 +10580,7 @@ rules:
   - k8s.keycloak.org
   resources:
   - keycloakrealmimports
+  - keycloaks
   verbs:
   - get
   - list
@@ -10600,24 +10588,19 @@ rules:
 - apiGroups:
   - k8s.keycloak.org
   resources:
+  - keycloakrealmimports/finalizers
   - keycloakrealmimports/status
+  - keycloaks/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
   - keycloaks/status
   verbs:
   - get
   - patch
   - update
-- apiGroups:
-  - k8s.keycloak.org
-  resources:
-  - keycloaks
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
 - apiGroups:
   - networking.k8s.io
   resources:

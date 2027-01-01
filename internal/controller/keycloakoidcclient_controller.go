@@ -48,7 +48,6 @@ type KeycloakOIDCClientReconciler struct {
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakoidcclients,verbs=get;list;watch;patch
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakoidcclients/status,verbs=patch
-// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakoidcclients/finalizers,verbs=update
 
 // Reconcile keeps the client of a KeycloakOIDCClient on its server and deletes
 // it with the resource.

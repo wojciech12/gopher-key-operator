@@ -78,7 +78,7 @@ type KeycloakReconciler struct {
 	ProxyEnv map[string]string
 }
 
-// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks,verbs=get;list;watch
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,namespace=gopher-key-operator-system,resources=statefulsets,verbs=get;list;watch;create;patch

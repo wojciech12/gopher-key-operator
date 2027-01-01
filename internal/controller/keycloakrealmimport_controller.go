@@ -61,7 +61,7 @@ type importState struct {
 }
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakrealmimports,verbs=get;list;watch
-// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakrealmimports/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakrealmimports/status,verbs=update
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakrealmimports/finalizers,verbs=update
 // +kubebuilder:rbac:groups=batch,namespace=gopher-key-operator-system,resources=jobs,verbs=get;create
 

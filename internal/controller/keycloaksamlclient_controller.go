@@ -46,7 +46,6 @@ type KeycloakSAMLClientReconciler struct {
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaksamlclients,verbs=get;list;watch;patch
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaksamlclients/status,verbs=patch
-// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaksamlclients/finalizers,verbs=update
 
 // Reconcile keeps the client of a KeycloakSAMLClient on its server and deletes
 // it with the resource.
