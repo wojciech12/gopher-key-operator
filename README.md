@@ -134,6 +134,28 @@ StatefulSet's ControllerRevisions and in import Jobs, so change passwords that c
    workflow runs the checks, then builds, signs and publishes the image. A tag that does not match the manifest
    publishes nothing.
 
+## The security watch
+
+A signature says who built an image, not whether it is still safe: the image stays as it was signed, while new
+vulnerabilities are found in what it holds. The [Security watch](.github/workflows/security-watch.yml) workflow
+therefore runs daily, and opens an issue for:
+
+* a Keycloak release newer than the pin;
+* a known vulnerability that `govulncheck` finds in the code of `main`, or that Trivy finds in an image built from
+  `main` or in the newest published image.
+
+It changes nothing else, and never moves the pin. A finding that an issue with the label `security-watch` already
+names, open or closed, is not reported again. A run that cannot finish a scan fails.
+
+To start it by hand: `gh workflow run security-watch.yml`, and with `-f pin=26.8.3` to compare the releases with
+another one than the pin.
+
+GitHub stops the scheduled workflows of a public repository after 60 days without activity in it. Enable the
+workflow again on the Actions page, or with `gh workflow enable security-watch.yml`.
+
+Dependabot proposes updates of the Go modules, the Actions and the images of the Dockerfile each week. To report a
+vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## Move to a new Keycloak release
 
 A separate change, made on purpose:

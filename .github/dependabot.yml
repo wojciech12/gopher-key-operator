@@ -1,0 +1,22 @@
+# Dependabot opens pull requests; nothing merges them by itself.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # The Kubernetes modules work together only at matching versions.
+      kubernetes:
+        patterns: ['k8s.io/*', 'sigs.k8s.io/*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # The images in the Dockerfile: the Go toolchain and the base of the operator image.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
