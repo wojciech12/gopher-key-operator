@@ -17,11 +17,46 @@ limitations under the License.
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
+
+	"k8s.io/klog/v2"
+	ctrl "sigs.k8s.io/controller-runtime"
 )
+
+// Log tools read one JSON object per line, from every library that logs.
+func TestLogLinesAreJSON(t *testing.T) {
+	var written bytes.Buffer
+	opts := logOptions()
+	opts.DestWriter = &written
+	setLogger(opts)
+
+	ctrl.Log.V(1).Info("Left out at info level")
+	ctrl.Log.Error(errors.New("there is no Secret db"), "Failed to reconcile")
+	klog.InfoS("From klog")
+	log.Print("From the log package")
+
+	lines := slices.Collect(strings.Lines(written.String()))
+	if len(lines) != 3 {
+		t.Fatalf("got %d lines, want 3:\n%s", len(lines), written.String())
+	}
+	for _, line := range lines {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Errorf("not a JSON line: %s", line)
+		}
+		if _, ok := entry["stacktrace"]; ok {
+			t.Errorf("a stack trace in %s", line)
+		}
+	}
+}
 
 // Plan step 3: the operator watches only its own namespace, so it refuses
 // WATCH_NAMESPACE values that name more than one, or all of them.
