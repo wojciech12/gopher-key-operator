@@ -22,7 +22,6 @@ Known limits:
   26.8.4. See [declaring a client](#declaring-a-client).
 * Name the feature with its version, `client-admin-api:v2`, or enable `preview`. The operator does not yet accept
   `client-admin-api` without a version.
-* Building the image with Podman (`make docker-build CONTAINER_TOOL=podman`) does not work yet; use Docker.
 
 The image carries the licence texts of the libraries compiled into it under `/licenses`. Its signature and SBOMs
 can be checked with [cosign](https://github.com/sigstore/cosign):
