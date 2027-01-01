@@ -117,9 +117,9 @@ Exit: the recorded-output comparison passes with the ignored values, and the pro
 * Pause: while the annotation `operator.keycloak.org/pause` is `"true"`, in any case of letters as in the official operator, the operator changes no child resource.
 * A failed pass is tried again with a growing delay of at most 60 seconds.
 * The operator changes no object of a child's name that it did not make: one without its `app.kubernetes.io/managed-by` label and not owned by the `Keycloak` stops the pass with an error.
-* While pods are not ready, `Ready` names why Kubernetes does not start them. Server logs are never copied.
+* While pods are not ready, `Ready` names why Kubernetes does not start them, and why it refuses to create one. Server logs are never copied.
 * `image` must be one word: an empty or padded value is refused by the CRD.
-* Rights: the leader-election Role has no ConfigMap rights. `pods` has `list` only, and pods are read from the API server, not from a cache. `events.k8s.io` `events` has `create` and `patch`.
+* Rights: the leader-election Role has no ConfigMap rights. `pods` has `list` only, and pods are read from the API server, not from a cache. So are Events, which have `list` only: a pod that Kubernetes refused to create is recorded only in an Event of the StatefulSet. `events.k8s.io` `events` has `create` and `patch`.
 * A StatefulSet made with ordered pod management cannot be changed to parallel. It is deleted once, with `kubectl delete statefulset --cascade=foreground`, which removes its pods first.
 * Secrets and ConfigMaps: the operator does not cache them. It reads them by name, and reads again after 60 seconds. This covers the TLS and database Secrets and the ConfigMaps that truststores and the cache file use. A hash of the content goes into the pod template and triggers a rollout when it changes. A rotated Secret is noticed up to 60 seconds later. Kubebuilder's default client would list and cache all Secrets, so the operator's RBAC rule for Secrets has no `list` or `watch`: `get`, and `create` for the Secrets it makes.
 * The published hashes of Secrets are HMAC-SHA-256. The random key is in the Secret `<name>-secret-hash-key`, which the operator creates once and never changes. On a plain hash, anyone who may read pods but no Secrets could test guesses of a weak password (upstream's CVE-2026-136451).

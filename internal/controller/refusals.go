@@ -34,8 +34,10 @@ import (
 // writes it down only in an Event on the StatefulSet.
 //
 // Events stay for a while after the pod was created after all, so only a pod
-// that is missing is asked about, and only its newest attempt counts.
-func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulSet, pods []corev1.Pod) ([]string, error) {
+// that is missing is asked about, and only its newest attempt counts. The
+// reason is an addition to the status: Events that cannot be listed are named
+// in its place, and do not fail the pass.
+func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulSet, pods []corev1.Pod) []string {
 	missing := map[string]bool{}
 	if sts.Spec.Replicas != nil {
 		for i := range *sts.Spec.Replicas {
@@ -46,13 +48,13 @@ func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulS
 		delete(missing, pod.Name)
 	}
 	if len(missing) == 0 {
-		return nil, nil
+		return nil
 	}
 	events := &corev1.EventList{}
 	// The UID leaves out an earlier StatefulSet of the same name.
 	if err := r.List(ctx, events, client.InNamespace(sts.Namespace),
 		client.MatchingFields{"involvedObject.uid": string(sts.UID)}); err != nil {
-		return nil, fmt.Errorf("could not list the Events of StatefulSet %s: %w", sts.Name, err)
+		return []string{fmt.Sprintf("could not list the Events of StatefulSet %s: %v", sts.Name, err)}
 	}
 
 	// An empty refusal is an attempt that succeeded.
@@ -62,17 +64,18 @@ func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulS
 	}
 	newest := map[string]attempt{}
 	for _, event := range events.Items {
-		// Kubernetes puts this before the message once it folds several into one.
-		message := strings.TrimPrefix(event.Message, "(combined from similar events): ")
-		message, isCreate := strings.CutPrefix(message, "Create Pod ")
-		name, outcome, ok := strings.Cut(message, " in StatefulSet "+sts.Name+" ")
-		if !isCreate || !ok || !missing[name] {
+		// The reason tells the attempts apart: the message's wording differs
+		// between Kubernetes versions.
+		if event.Reason != "FailedCreate" && event.Reason != "SuccessfulCreate" {
 			continue
 		}
-		refusal, refused := strings.CutPrefix(outcome, "failed error: ")
-		if !refused {
-			refusal = ""
+		_, message, _ := strings.Cut(event.Message, " Pod ")
+		name, outcome, _ := strings.Cut(message, " in StatefulSet "+sts.Name+" ")
+		if !missing[name] {
+			continue
 		}
+		// Only a refusal has this part.
+		_, refusal, _ := strings.Cut(outcome, "failed error: ")
 		// Times are whole seconds, and in a tie the success counts.
 		last, seen := newest[name]
 		if !seen || last.at.Before(&event.LastTimestamp) || last.at.Equal(&event.LastTimestamp) && refusal == "" {
@@ -87,5 +90,5 @@ func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulS
 		}
 	}
 	slices.Sort(refusals)
-	return refusals, nil
+	return refusals
 }

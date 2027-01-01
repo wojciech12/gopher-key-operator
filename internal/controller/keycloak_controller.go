@@ -116,7 +116,7 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 
 	seen, err := r.apply(ctx, kc)
 	if err == nil {
-		seen.refusals, err = r.refusals(ctx, seen.statefulSet, seen.pods)
+		seen.refusals = r.refusals(ctx, seen.statefulSet, seen.pods)
 	}
 	var status v2beta1.KeycloakStatus
 	if err != nil {
