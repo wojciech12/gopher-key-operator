@@ -117,24 +117,28 @@ func (s Server) tlsConfig() (*tls.Config, error) {
 	return config, nil
 }
 
-// Find returns the server's identifier of the client, or "" if the server has
-// none. It asks by the ID's own path, so that the server matches the ID as it
+// Find returns the server's identifier of the client and its representation, or
+// "" and nil if the server has none. It asks by the ID's own path, so that the server matches the ID as it
 // does on a write: its database may not tell upper from lower case.
-func (a *API) Find(ctx context.Context, realm, clientID string) (string, error) {
-	var found representation
-	status, err := a.do(ctx, http.MethodGet, clientPath(realm, clientID), "", nil, &found)
+func (a *API) Find(ctx context.Context, realm, clientID string) (string, []byte, error) {
+	var answer json.RawMessage
+	status, err := a.do(ctx, http.MethodGet, clientPath(realm, clientID), "", nil, &answer)
 	switch {
 	case status == http.StatusNotFound:
-		return "", nil
+		return "", nil, nil
 	case err != nil:
-		return "", fmt.Errorf("could not look up the client: %w", err)
+		return "", nil, fmt.Errorf("could not look up the client: %w", err)
+	}
+	var found representation
+	if err := json.Unmarshal(answer, &found); err != nil {
+		return "", nil, errors.New("could not look up the client: the server's answer is not the expected JSON")
 	}
 	// An answer without one must not read as no client: it would be written
 	// over without the take-over annotation.
 	if found.UUID == "" {
-		return "", errors.New("could not look up the client: the server's answer has no uuid")
+		return "", nil, errors.New("could not look up the client: the server's answer has no uuid")
 	}
-	return found.UUID, nil
+	return found.UUID, answer, nil
 }
 
 // Put creates or replaces the client and returns its identifier. secret is the

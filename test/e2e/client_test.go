@@ -51,6 +51,7 @@ import (
 
 const (
 	realServer    = "real"
+	clientIDField = "clientId"
 	clientRealm   = "apps"
 	otherRealm    = "other"
 	accountID     = "operator-account"
@@ -118,6 +119,38 @@ spec:
         name: web-app-secret
         key: secret
 %s`, name, realm, redirectURI, extra)
+}
+
+// samlManifest declares a SAML client with every field of the resource but the
+// signing certificate, which the server then makes.
+func samlManifest(name, redirectURI string) string {
+	return fmt.Sprintf(`
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakSAMLClient
+metadata:
+  name: %s
+spec:
+  keycloakCRName: real
+  realm: apps
+  client:
+    displayName: Wiki
+    description: The team's wiki
+    enabled: true
+    appUrl: https://wiki.example.com
+    redirectUris: [%q]
+    roles: [reader]
+    nameIdFormat: persistent
+    forceNameIdFormat: true
+    includeAuthnStatement: false
+    signDocuments: false
+    signAssertions: true
+    clientSignatureRequired: false
+    forcePostBinding: false
+    frontChannelLogout: false
+    signatureAlgorithm: RSA_SHA512
+    signatureCanonicalizationMethod: http://www.w3.org/2001/10/xml-exc-c14n#WithComments
+    allowEcpFlow: true
+`, name, redirectURI)
 }
 
 func secretManifest(name, extra string, data map[string]string) string {
@@ -272,23 +305,22 @@ func describeClients() {
 		problem := func(name string) string {
 			return status(name, `{.status.conditions[?(@.type=="HasErrors")].message}`)
 		}
-		hasErrors := func(name string) string {
-			return status(name, `{.status.conditions[?(@.type=="HasErrors")].status}`)
-		}
 		// The client resources as they were while they existed, for the search
 		// for secrets; the steps delete them all before it.
 		var resources strings.Builder
 		keep := func() {
-			resources.WriteString(mustKubectl("get", "keycloakoidcclient", "-o", "yaml"))
+			resources.WriteString(mustKubectl("get", "keycloakoidcclient,keycloaksamlclient", "-o", "yaml"))
 		}
-		written := func(name string) {
-			EventuallyWithOffset(1, func(g Gomega) {
-				g.Expect(hasErrors(name)).To(Equal("False"), problem(name))
-				g.Expect(status(name, "{.status.observedGeneration}")).To(
-					Equal(status(name, "{.metadata.generation}")))
+		writtenResource := func(resource string) {
+			EventuallyWithOffset(2, func(g Gomega) {
+				g.Expect(field(resource, `{.status.conditions[?(@.type=="HasErrors")].status}`)).To(Equal("False"),
+					field(resource, `{.status.conditions[?(@.type=="HasErrors")].message}`))
+				g.Expect(field(resource, "{.status.observedGeneration}")).To(
+					Equal(field(resource, "{.metadata.generation}")))
 			}, 3*time.Minute).Should(Succeed())
 			keep()
 		}
+		written := func(name string) { writtenResource("keycloakoidcclient/" + name) }
 
 		BeforeAll(func() {
 			// The throwaway PostgreSQL does not meet the restricted policy.
@@ -317,7 +349,7 @@ func describeClients() {
 			api.call(http.MethodPost, "", map[string]any{"realm": otherRealm, "enabled": true}, nil)
 
 			// The narrow account of the README.
-			api.call(http.MethodPost, "/master/clients", map[string]any{"clientId": accountID, "secret": accountSecret,
+			api.call(http.MethodPost, "/master/clients", map[string]any{clientIDField: accountID, "secret": accountSecret,
 				"serviceAccountsEnabled": true, "standardFlowEnabled": false, "fullScopeAllowed": true}, nil)
 			accountUUID = api.client("master", accountID)["id"].(string)
 			var scopes []map[string]any
@@ -346,7 +378,7 @@ func describeClients() {
 				return
 			}
 			for _, args := range [][]string{
-				{"get", "keycloakoidcclient,keycloak,pod", "-o", "yaml"},
+				{"get", "keycloakoidcclient,keycloaksamlclient,keycloak,pod", "-o", "yaml"},
 				{"events"},
 				{"describe", "statefulset/real"},
 			} {
@@ -358,7 +390,7 @@ func describeClients() {
 		AfterAll(func() {
 			stop()
 			// Before the server, which the operator needs to delete them.
-			_, _ = kubectl("delete", "keycloakoidcclient", "--all", "--timeout=2m")
+			_, _ = kubectl("delete", "keycloakoidcclient,keycloaksamlclient", "--all", "--timeout=2m")
 			_, _ = kubectl("delete", "keycloak", realServer, "--ignore-not-found")
 		})
 
@@ -410,7 +442,7 @@ func describeClients() {
 
 		It("refuses a client that exists, until asked to take it over", func() {
 			api.call(http.MethodPost, "/"+clientRealm+"/clients",
-				map[string]any{"clientId": "theirs", "description": "made by hand"}, nil)
+				map[string]any{clientIDField: "theirs", "description": "made by hand"}, nil)
 			apply(clientManifest("theirs", clientRealm, redirect, ""))
 			Eventually(func() string { return problem("theirs") }).Should(ContainSubstring("take-over"))
 			keep()
@@ -458,6 +490,110 @@ func describeClients() {
 			written("default-role")
 			mustKubectl("delete", "keycloakoidcclient", "elsewhere", "no-roles", "more-roles", "default-role",
 				"--timeout=2m")
+		})
+
+		It("creates, changes and deletes a SAML client", func() {
+			apply(samlManifest("wiki", redirect))
+			writtenResource("keycloaksamlclient/wiki")
+
+			got := api.client(clientRealm, "wiki")
+			Expect(got).To(And(
+				HaveKeyWithValue("id", field("keycloaksamlclient/wiki", "{.status.uuid}")),
+				HaveKeyWithValue("protocol", "saml"), HaveKeyWithValue("name", "Wiki"),
+				HaveKeyWithValue("description", "The team's wiki"), HaveKeyWithValue("enabled", true),
+				HaveKeyWithValue("baseUrl", "https://wiki.example.com"),
+				HaveKeyWithValue("redirectUris", []any{redirect}), HaveKeyWithValue("frontchannelLogout", false)))
+			Expect(got["attributes"]).To(And(
+				HaveKeyWithValue("saml_name_id_format", "persistent"),
+				HaveKeyWithValue("saml_force_name_id_format", "true"),
+				HaveKeyWithValue("saml.authnstatement", "false"),
+				HaveKeyWithValue("saml.server.signature", "false"),
+				HaveKeyWithValue("saml.assertion.signature", "true"),
+				HaveKeyWithValue("saml.client.signature", "false"),
+				HaveKeyWithValue("saml.force.post.binding", "false"),
+				HaveKeyWithValue("saml.signature.algorithm", "RSA_SHA512"),
+				HaveKeyWithValue("saml_signature_canonicalization_method",
+					"http://www.w3.org/2001/10/xml-exc-c14n#WithComments"),
+				HaveKeyWithValue("saml.allow.ecp.flow", "true")))
+			var role map[string]any
+			api.call(http.MethodGet, "/"+clientRealm+"/clients/"+got["id"].(string)+"/roles/reader", nil, &role)
+
+			// A hand edit stays past a reread, until the resource changes.
+			got["description"] = "edited by hand"
+			api.call(http.MethodPut, "/"+clientRealm+"/clients/"+got["id"].(string), got, nil)
+			Consistently(func() any { return api.client(clientRealm, "wiki")["description"] }, 75*time.Second,
+				5*time.Second).Should(Equal("edited by hand"))
+			apply(samlManifest("wiki", newRedirect))
+			writtenResource("keycloaksamlclient/wiki")
+			changed := api.client(clientRealm, "wiki")
+			Expect(changed).To(And(HaveKeyWithValue("id", got["id"]),
+				HaveKeyWithValue("description", "The team's wiki"),
+				HaveKeyWithValue("redirectUris", []any{newRedirect})))
+
+			mustKubectl("delete", "keycloaksamlclient", "wiki", "--timeout=2m")
+			Expect(api.client(clientRealm, "wiki")).To(BeNil())
+		})
+
+		It("keeps what the server gave a SAML client, through a change", func() {
+			bare := func(redirectURI string) string {
+				return fmt.Sprintf(`
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakSAMLClient
+metadata:
+  name: bare
+spec:
+  keycloakCRName: real
+  realm: apps
+  client:
+    enabled: true
+    redirectUris: [%q]
+`, redirectURI)
+			}
+			apply(bare(redirect))
+			writtenResource("keycloaksamlclient/bare")
+			given := api.client(clientRealm, "bare")["attributes"].(map[string]any)
+			Expect(given).To(And(HaveKeyWithValue("saml.client.signature", "true"),
+				HaveKeyWithValue("saml.server.signature", "true"), HaveKey("saml.signing.certificate")))
+
+			apply(bare(newRedirect))
+			writtenResource("keycloaksamlclient/bare")
+			changed := api.client(clientRealm, "bare")
+			Expect(changed["redirectUris"]).To(Equal([]any{newRedirect}))
+			Expect(changed["attributes"]).To(Equal(given))
+			mustKubectl("delete", "keycloaksamlclient", "bare", "--timeout=2m")
+		})
+
+		// The two kinds share the client IDs of a realm.
+		It("leaves the client of a KeycloakOIDCClient to it", func() {
+			apply(samlManifest("web-app", redirect))
+			Eventually(func() string {
+				return field("keycloaksamlclient/web-app", `{.status.conditions[?(@.type=="HasErrors")].message}`)
+			}).Should(ContainSubstring("take-over"))
+			mustKubectl("annotate", "keycloaksamlclient", "web-app", "operator.keycloak.org/take-over=true")
+			Eventually(func() string {
+				return field("keycloaksamlclient/web-app", `{.status.conditions[?(@.type=="HasErrors")].message}`)
+			}).Should(ContainSubstring("protocol cannot be changed"))
+			keep()
+			Expect(api.client(clientRealm, "web-app")).To(HaveKeyWithValue("protocol", "openid-connect"))
+			mustKubectl("delete", "keycloaksamlclient", "web-app", "--timeout=2m")
+			Expect(api.client(clientRealm, "web-app")).NotTo(BeNil())
+		})
+
+		It("refuses a SAML client that exists, until asked to take it over", func() {
+			api.call(http.MethodPost, "/"+clientRealm+"/clients",
+				map[string]any{clientIDField: "their-saml", "protocol": "saml", "description": "made by hand"}, nil)
+			apply(samlManifest("their-saml", redirect))
+			Eventually(func() string {
+				return field("keycloaksamlclient/their-saml", `{.status.conditions[?(@.type=="HasErrors")].message}`)
+			}).Should(ContainSubstring("take-over"))
+			keep()
+			Expect(api.client(clientRealm, "their-saml")["description"]).To(Equal("made by hand"))
+
+			mustKubectl("annotate", "keycloaksamlclient", "their-saml", "operator.keycloak.org/take-over=true")
+			writtenResource("keycloaksamlclient/their-saml")
+			Expect(api.client(clientRealm, "their-saml")["description"]).To(Equal("The team's wiki"))
+			mustKubectl("delete", "keycloaksamlclient", "their-saml", "--timeout=2m")
+			Expect(api.client(clientRealm, "their-saml")).To(BeNil())
 		})
 
 		It("keeps a resource while the server refuses the deletion, then deletes the client", func() {

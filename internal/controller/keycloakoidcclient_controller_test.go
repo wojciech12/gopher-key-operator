@@ -66,6 +66,9 @@ const (
 	secretFound      = "found"
 	secretNotText    = "not text"
 	descriptionField = "description"
+	appsRealm        = "apps"
+	uuidField        = "uuid"
+	firstUUID        = "uuid-1"
 	handMade         = "made by hand"
 )
 
@@ -140,7 +143,7 @@ func (rig *clientRig) resource(name string) *v2alpha1.KeycloakOIDCClient {
 	return &v2alpha1.KeycloakOIDCClient{
 		Name: name, Namespace: rig.namespace,
 		Spec: v2alpha1.KeycloakOIDCClientSpec{
-			ClientReference: v2alpha1.ClientReference{KeycloakCRName: "kc", Realm: "apps"},
+			ClientReference: v2alpha1.ClientReference{KeycloakCRName: "kc", Realm: appsRealm},
 			Client: v2alpha1.OIDCClient{
 				Enabled:      new(true),
 				RedirectURIs: []string{appRedirect},
@@ -236,12 +239,12 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 
 		Expect(finalizers).To(Equal([]string{"keycloakoidcclients.k8s.keycloak.org/finalizer"}))
 		Expect(fake.client(webApp)).To(Equal(map[string]any{
-			"uuid": "uuid-1", idField: webApp, protocolField: oidcProtocol, "enabled": true,
+			uuidField: firstUUID, idField: webApp, protocolField: oidcProtocol, "enabled": true,
 			redirectField: []any{appRedirect},
 			"auth":        map[string]any{methodField: secretMethod, secretKey: clientSecret},
 		}))
 		Expect(problem()).To(BeEmpty())
-		Expect(res.Status.UUID).To(HaveValue(Equal("uuid-1")))
+		Expect(res.Status.UUID).To(HaveValue(Equal(firstUUID)))
 		Expect(res.Status.ObservedGeneration).To(HaveValue(Equal(res.Generation)))
 		Expect(res.Annotations[secretVersionAnnotation]).To(Equal(secretOf(appSecret).ResourceVersion))
 	})
@@ -304,7 +307,7 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		pass()
 		Expect(problem()).To(BeEmpty())
 		Expect(fake.client(webApp)).NotTo(HaveKey(descriptionField))
-		Expect(res.Status.UUID).To(HaveValue(Equal("uuid-1")))
+		Expect(res.Status.UUID).To(HaveValue(Equal(firstUUID)))
 		Expect(res.Finalizers).NotTo(BeEmpty())
 	})
 
@@ -316,7 +319,7 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		Expect(pass()).To(Equal(10 * time.Second))
 		Expect(problem()).To(ContainSubstring("no right to delete"))
 		Expect(gone()).To(BeFalse())
-		Expect(res.Status.UUID).To(HaveValue(Equal("uuid-1")))
+		Expect(res.Status.UUID).To(HaveValue(Equal(firstUUID)))
 
 		fake.do(func() { delete(fake.fail, "DELETE") })
 		pass()

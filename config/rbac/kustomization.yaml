@@ -22,6 +22,9 @@ resources:
 # default, aiding admins in cluster management. Those roles are
 # not used by the gopher-key-operator itself. You can comment the following lines
 # if you do not want those helpers be installed with your Project.
+- keycloaksamlclient_admin_role.yaml
+- keycloaksamlclient_editor_role.yaml
+- keycloaksamlclient_viewer_role.yaml
 - keycloakoidcclient_admin_role.yaml
 - keycloakoidcclient_editor_role.yaml
 - keycloakoidcclient_viewer_role.yaml

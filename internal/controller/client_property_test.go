@@ -44,7 +44,10 @@ import (
 
 var drawnClients atomic.Int64
 
-const secretUnreadable = "unreadable"
+const (
+	secretUnreadable = "unreadable"
+	displayNameField = "displayName"
+)
 
 // What the fake does with a PUT or a DELETE.
 const (
@@ -216,7 +219,7 @@ func (m *clientMachine) fault() {
 // wanted is the client as a write of what the resource asks for leaves it.
 func (m *clientMachine) wanted() map[string]any {
 	return map[string]any{idField: m.name, protocolField: oidcProtocol, enabledField: true,
-		"displayName": m.displayName, redirectField: []any{appRedirect},
+		displayNameField: m.displayName, redirectField: []any{appRedirect},
 		"auth": map[string]any{methodField: secretMethod, secretKey: m.secret}}
 }
 
@@ -569,4 +572,144 @@ func (r secretReader) Get(_ context.Context, key client.ObjectKey, obj client.Ob
 	}
 	r.Secret.DeepCopyInto(obj.(*corev1.Secret))
 	return nil
+}
+
+// drawSAMLClient draws the client of a manifest: each field of the official
+// resource there or not, with the values its definition allows.
+func drawSAMLClient(ht *hegel.T) map[string]any {
+	text := hegel.Text().MaxSize(12)
+	out := map[string]any{}
+	maybe := func() bool { return hegel.Draw(ht, hegel.Booleans()) }
+	for _, field := range []string{"displayName", descriptionField, "appUrl", "signatureCanonicalizationMethod",
+		"signingCertificate"} {
+		if maybe() {
+			out[field] = hegel.Draw(ht, text)
+		}
+	}
+	for _, field := range []string{enabledField, "forceNameIdFormat", "includeAuthnStatement", "signDocuments",
+		"signAssertions", "clientSignatureRequired", "forcePostBinding", "frontChannelLogout", "allowEcpFlow"} {
+		if maybe() {
+			out[field] = maybe()
+		}
+	}
+	for _, field := range []string{redirectField, "roles"} {
+		if maybe() {
+			drawn := hegel.Draw(ht, hegel.Lists(text).MaxSize(3))
+			items := make([]any, len(drawn))
+			for i, v := range drawn {
+				items[i] = v
+			}
+			out[field] = items
+		}
+	}
+	if maybe() {
+		out["nameIdFormat"] = hegel.Draw(ht, hegel.SampledFrom(nameIDFormats))
+	}
+	if maybe() {
+		out["signatureAlgorithm"] = hegel.Draw(ht, hegel.SampledFrom(signatureAlgorithms))
+	}
+	return out
+}
+
+// From the plan: a SAML client has the fields of the official resource. The
+// server gets every value the resource sets, false ones too, the resource's name
+// as the ID, a disabled client unless enabled, and no null, which it fails on.
+// No Secret is read for it.
+func TestPropertySAMLClientRepresentation(t *testing.T) {
+	t.Parallel()
+	hegel.Test(t, func(ht *hegel.T) {
+		drawn := drawSAMLClient(ht)
+		name := fmt.Sprintf("client-%d", drawnClients.Add(1))
+		res := &v2alpha1.KeycloakSAMLClient{Name: name, Namespace: appsRealm}
+		manifest, err := json.Marshal(drawn)
+		if err != nil {
+			ht.Fatal(err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(manifest))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&res.Spec.Client); err != nil {
+			ht.Fatalf("the type does not take %s: %v", manifest, err)
+		}
+
+		// A nil reader fails the test if anything is read.
+		desired, err := samlKind{}.desired(context.Background(), nil, res)
+		if err != nil {
+			ht.Fatal(err)
+		}
+		var sent map[string]any
+		if err := json.Unmarshal(desired.body, &sent); err != nil {
+			ht.Fatal(err)
+		}
+
+		want := map[string]any{idField: name, protocolField: samlProtocol, enabledField: false}
+		for field, value := range drawn {
+			// A list with nothing in it reads as one that is not there.
+			if list, ok := value.([]any); ok && len(list) == 0 {
+				continue
+			}
+			want[field] = value
+		}
+		if !reflect.DeepEqual(want, sent) {
+			ht.Fatalf("sent (-want +got):\n%s", cmp.Diff(want, sent))
+		}
+		if desired.secret != "" || desired.secretVersion != "" {
+			ht.Fatalf("a secret %q of version %q", desired.secret, desired.secretVersion)
+		}
+	}, hegel.WithTestCases(cases))
+}
+
+// From the plan: the server fills the SAML fields a resource leaves unset and
+// makes a signing certificate, so a change keeps each single value the resource
+// does not set. A list it does not set is empty, and the resource's own values
+// win.
+func TestPropertySAMLClientUpdate(t *testing.T) {
+	t.Parallel()
+	hegel.Test(t, func(ht *hegel.T) {
+		name := fmt.Sprintf("client-%d", drawnClients.Add(1))
+		res := &v2alpha1.KeycloakSAMLClient{Name: name, Namespace: appsRealm}
+		manifest, err := json.Marshal(drawSAMLClient(ht))
+		if err != nil {
+			ht.Fatal(err)
+		}
+		if err := json.Unmarshal(manifest, &res.Spec.Client); err != nil {
+			ht.Fatal(err)
+		}
+		desired, err := samlKind{}.desired(context.Background(), nil, res)
+		if err != nil {
+			ht.Fatal(err)
+		}
+		// The client as the server answers it: any of the fields, and what the
+		// server alone gives.
+		found := drawSAMLClient(ht)
+		maps.Copy(found, map[string]any{idField: name, protocolField: samlProtocol, uuidField: firstUUID,
+			"createdTimestamp": 1798781008576, "updatedTimestamp": 1798781008749})
+		answer, err := json.Marshal(found)
+		if err != nil {
+			ht.Fatal(err)
+		}
+
+		body, err := desired.update(answer)
+		if err != nil {
+			ht.Fatal(err)
+		}
+
+		var want, sent map[string]any
+		if err := json.Unmarshal(desired.body, &want); err != nil {
+			ht.Fatal(err)
+		}
+		if err := json.Unmarshal(body, &sent); err != nil {
+			ht.Fatal(err)
+		}
+		for field, value := range found {
+			_, set := want[field]
+			_, list := value.([]any)
+			server := field == "uuid" || field == "createdTimestamp" || field == "updatedTimestamp"
+			if !set && !list && !server {
+				want[field] = value
+			}
+		}
+		if !reflect.DeepEqual(want, sent) {
+			ht.Fatalf("sent (-want +got):\n%s", cmp.Diff(want, sent))
+		}
+	}, hegel.WithTestCases(cases))
 }

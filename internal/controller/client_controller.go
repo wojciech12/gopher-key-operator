@@ -73,6 +73,9 @@ type desiredClient struct {
 	// secret is the client secret within body, and secretVersion the
 	// resourceVersion of its Secret; both are "" without one.
 	secret, secretVersion string
+	// update returns what to write over a client the server has, in place of
+	// body; nil if body is written there too.
+	update func(found []byte) ([]byte, error)
 }
 
 // clientReconciler keeps the client of a resource on its server.
@@ -151,7 +154,7 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 		return "", err
 	}
 	realm, id := res.Reference().Realm, res.GetName()
-	uuid, err := api.Find(ctx, realm, id)
+	uuid, found, err := api.Find(ctx, realm, id)
 	if err != nil {
 		return "", err
 	}
@@ -178,7 +181,13 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 		res.GetAnnotations()[secretVersionAnnotation] == desired.secretVersion {
 		return uuid, nil
 	}
-	saved, err := api.Put(ctx, realm, id, desired.body, desired.secret)
+	body := desired.body
+	if uuid != "" && desired.update != nil {
+		if body, err = desired.update(found); err != nil {
+			return "", err
+		}
+	}
+	saved, err := api.Put(ctx, realm, id, body, desired.secret)
 	if err != nil {
 		// The claim on a new client goes if the server refused to make it. After
 		// any other failure the write may have made it.

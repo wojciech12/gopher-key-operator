@@ -90,7 +90,8 @@ func proxyEnv() map[string]string {
 func clientOptions() client.Options {
 	return client.Options{Cache: &client.CacheOptions{
 		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{},
-			&batchv1.Job{}, &k8skeycloakorgv2alpha1.KeycloakOIDCClient{}},
+			&batchv1.Job{}, &k8skeycloakorgv2alpha1.KeycloakOIDCClient{},
+			&k8skeycloakorgv2alpha1.KeycloakSAMLClient{}},
 	}}
 }
 
@@ -257,6 +258,13 @@ func main() {
 		Scheme: mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloakoidcclient")
+		os.Exit(1)
+	}
+	if err := (&controller.KeycloakSAMLClientReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "keycloaksamlclient")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder

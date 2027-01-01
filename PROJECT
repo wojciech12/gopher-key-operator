@@ -34,4 +34,12 @@ resources:
   kind: KeycloakOIDCClient
   path: github.com/wojciech12/gopher-key-operator/api/v2alpha1
   version: v2alpha1
+- api:
+    crdVersion: v1
+    namespaced: true
+  controller: true
+  domain: k8s.keycloak.org
+  kind: KeycloakSAMLClient
+  path: github.com/wojciech12/gopher-key-operator/api/v2alpha1
+  version: v2alpha1
 version: "3"

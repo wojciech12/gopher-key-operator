@@ -1,0 +1,29 @@
+# Declares the SAML client keycloaksamlclient-sample in the realm that
+# v2beta1_keycloakrealmimport.yaml imports. keycloak-sample must enable the
+# feature client-admin-api:v2, and the Secret keycloak-sample-admin must hold
+# the client-id and client-secret of an account the operator signs in with; see
+# the README.
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakSAMLClient
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: keycloaksamlclient-sample
+spec:
+  keycloakCRName: keycloak-sample
+  realm: example
+  client:
+    displayName: Example SAML application
+    enabled: true
+    appUrl: https://saml.example.com
+    redirectUris:
+    - https://saml.example.com/acs
+    roles:
+    - reader
+    nameIdFormat: email
+    forceNameIdFormat: true
+    signDocuments: true
+    signAssertions: true
+    # Without the application's certificate the server cannot check its requests.
+    clientSignatureRequired: false
