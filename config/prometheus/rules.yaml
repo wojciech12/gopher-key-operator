@@ -11,23 +11,27 @@ spec:
   groups:
   - name: gopher-key-operator
     rules:
-    # Longer than an update that stops all servers takes.
+    # The two Keycloak alerts drop the labels of the operator's pod, and keep firing while a new
+    # pod has no series yet. Without both, replacing the operator would report them as resolved.
+    # The wait is longer than an update that stops all servers takes.
     - alert: KeycloakNotReady
-      expr: keycloak_operator_instance_ready == 0
+      expr: min by (namespace, name) (keycloak_operator_instance_ready) == 0
       for: 5m
+      keep_firing_for: 3m
       labels:
         severity: critical
       annotations:
         summary: Keycloak {{ $labels.namespace }}/{{ $labels.name }} is not ready
         description: See "kubectl -n {{ $labels.namespace }} describe keycloak {{ $labels.name }}".
     - alert: KeycloakReconcileErrors
-      expr: keycloak_operator_instance_error == 1
+      expr: max by (namespace, name) (keycloak_operator_instance_error) == 1
       for: 15m
+      keep_firing_for: 3m
       labels:
         severity: warning
       annotations:
         summary: The operator keeps failing on Keycloak {{ $labels.namespace }}/{{ $labels.name }}
-        description: The HasErrors condition says why. Changes to the Keycloak may not take effect.
+        description: The HasErrors condition says why. Changes to the Keycloak may not take effect. Readiness is not updated meanwhile, so KeycloakNotReady would miss a stop.
     # Without the operator there are no series, and the two alerts above say nothing.
     - alert: KeycloakOperatorAbsent
       expr: >-

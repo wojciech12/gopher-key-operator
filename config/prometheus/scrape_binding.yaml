@@ -1,5 +1,5 @@
-# Lets Prometheus read /metrics. Change the subject to the service account your Prometheus runs as;
-# this one is that of kube-prometheus.
+# Lets Prometheus find the operator and read /metrics. Change the subjects to the service account your
+# Prometheus runs as; this one is that of kube-prometheus.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
@@ -11,6 +11,40 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: gopher-key-operator-metrics-reader
+subjects:
+- kind: ServiceAccount
+  name: prometheus-k8s
+  namespace: monitoring
+---
+# kube-prometheus lets its Prometheus find targets in default, kube-system and monitoring only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: gopher-key-operator-prometheus-discovery
+  namespace: gopher-key-operator-system
+rules:
+- apiGroups: [""]
+  resources: [services, pods, endpoints]
+  verbs: [get, list, watch]
+- apiGroups: [discovery.k8s.io]
+  resources: [endpointslices]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: gopher-key-operator-prometheus-discovery
+  namespace: gopher-key-operator-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: gopher-key-operator-prometheus-discovery
 subjects:
 - kind: ServiceAccount
   name: prometheus-k8s

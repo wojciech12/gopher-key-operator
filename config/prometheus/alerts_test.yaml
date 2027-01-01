@@ -7,7 +7,7 @@ tests:
 - interval: 1m
   input_series:
   - series: keycloak_operator_instance_ready{namespace="sso", name="main"}
-    values: 1x2 0x9 1x3
+    values: 1x2 0x9 1x6
   alert_rule_test:
   - eval_time: 7m
     alertname: KeycloakNotReady
@@ -22,16 +22,40 @@ tests:
       exp_annotations:
         summary: Keycloak sso/main is not ready
         description: See "kubectl -n sso describe keycloak main".
-  - eval_time: 13m
+  # It keeps firing for 3 minutes after the recovery.
+  - eval_time: 17m
     alertname: KeycloakNotReady
     exp_alerts: []
+# The operator's pod is replaced while a Keycloak is down: for a minute there is no series.
+- interval: 1m
+  input_series:
+  - series: keycloak_operator_instance_ready{namespace="sso", name="main", pod="old"}
+    values: 0x6 stale
+  - series: keycloak_operator_instance_ready{namespace="sso", name="main", pod="new"}
+    values: _x8 0x4
+  alert_rule_test:
+  - eval_time: 7m
+    alertname: KeycloakNotReady
+    exp_alerts:
+    - &down
+      exp_labels:
+        severity: critical
+        namespace: sso
+        name: main
+      exp_annotations:
+        summary: Keycloak sso/main is not ready
+        description: See "kubectl -n sso describe keycloak main".
+  - eval_time: 9m
+    alertname: KeycloakNotReady
+    exp_alerts:
+    - *down
 # An error that passes, and one that lasts.
 - interval: 1m
   input_series:
   - series: keycloak_operator_instance_error{namespace="sso", name="passing"}
     values: 1x10 0 1x10
   - series: keycloak_operator_instance_error{namespace="sso", name="lasting"}
-    values: 1x20 0x2
+    values: 1x20 0x6
   alert_rule_test:
   - eval_time: 14m
     alertname: KeycloakReconcileErrors
@@ -45,8 +69,8 @@ tests:
         name: lasting
       exp_annotations:
         summary: The operator keeps failing on Keycloak sso/lasting
-        description: The HasErrors condition says why. Changes to the Keycloak may not take effect.
-  - eval_time: 22m
+        description: The HasErrors condition says why. Changes to the Keycloak may not take effect. Readiness is not updated meanwhile, so KeycloakNotReady would miss a stop.
+  - eval_time: 25m
     alertname: KeycloakReconcileErrors
     exp_alerts: []
 # An operator that is scraped, fails to be, comes back, and is gone altogether.

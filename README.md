@@ -64,14 +64,15 @@ They repeat the status, so while a pass fails, readiness and ready replicas stay
 none and raises no alert, and neither does one of zero instances.
 
 The overlay [`config/prometheus`](config/prometheus) installs the operator with a ServiceMonitor that checks the
-certificate, the right to scrape and three alerts. It is in versions after 0.1.0 and needs
+certificate, the rights to scrape and three alerts. It is in versions after 0.1.0 and needs
 [cert-manager](https://cert-manager.io) and the [Prometheus Operator](https://prometheus-operator.dev):
 
 ```sh
 kubectl apply --server-side -k "https://github.com/wojciech12/gopher-key-operator//config/prometheus?ref=<version>"
 ```
 
-* The right to scrape goes to the service account `prometheus-k8s` in `monitoring`, as kube-prometheus has it. Change
+* The service account `prometheus-k8s` in `monitoring`, as kube-prometheus has it, gets two rights: to find the
+  operator in its namespace, and to read `/metrics`. Change
   [`scrape_binding.yaml`](config/prometheus/scrape_binding.yaml) for another.
 * Your Prometheus must select the ServiceMonitor and PrometheusRule of `gopher-key-operator-system`. Some installs
   select only objects with a label of their own.
@@ -82,6 +83,8 @@ kubectl apply --server-side -k "https://github.com/wojciech12/gopher-key-operato
 | `KeycloakNotReady` | a `Keycloak` is not ready for 5 minutes |
 | `KeycloakReconcileErrors` | the operator keeps failing on a `Keycloak` for 15 minutes |
 | `KeycloakOperatorAbsent` | Prometheus has not scraped the operator for 5 minutes |
+
+The two `Keycloak` alerts clear 3 minutes after the cause ends, so that a replaced operator pod does not resolve them.
 
 ## Importing a realm
 
