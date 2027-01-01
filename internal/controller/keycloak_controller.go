@@ -79,7 +79,7 @@ type KeycloakReconciler struct {
 }
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks,verbs=get;list;watch
-// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks/status,verbs=update
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,namespace=gopher-key-operator-system,resources=statefulsets,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=services,verbs=get;list;watch;create;patch

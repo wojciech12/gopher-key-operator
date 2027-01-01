@@ -10591,15 +10591,8 @@ rules:
   - keycloakrealmimports/finalizers
   - keycloakrealmimports/status
   - keycloaks/finalizers
-  verbs:
-  - update
-- apiGroups:
-  - k8s.keycloak.org
-  resources:
   - keycloaks/status
   verbs:
-  - get
-  - patch
   - update
 - apiGroups:
   - networking.k8s.io

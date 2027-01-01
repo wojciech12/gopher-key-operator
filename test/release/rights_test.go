@@ -41,7 +41,7 @@ Role k8s.keycloak.org/keycloakrealmimports/finalizers: update
 Role k8s.keycloak.org/keycloakrealmimports/status: update
 Role k8s.keycloak.org/keycloaks: get list watch
 Role k8s.keycloak.org/keycloaks/finalizers: update
-Role k8s.keycloak.org/keycloaks/status: get patch update
+Role k8s.keycloak.org/keycloaks/status: update
 Role k8s.keycloak.org/keycloaksamlclients: get list patch watch
 Role k8s.keycloak.org/keycloaksamlclients/status: patch
 Role networking.k8s.io/ingresses: create delete get list patch watch
