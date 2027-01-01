@@ -28,7 +28,7 @@ RUN go build -o /tmp/licenses ./hack/licenses && \
 # by leaving it empty we can ensure that the container and binary shipped on it will have the same platform.
 # -s -w leaves out the symbol table and debug data, which keeps the image under 30 MB compressed. Panics
 # still name functions and lines.
-RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -a -trimpath -ldflags="-s -w" -o manager cmd/main.go
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -a -trimpath -ldflags="-s -w" -o manager ./cmd
 
 # Use distroless as minimal base image to package the manager binary
 # Refer to https://github.com/GoogleContainerTools/distroless for more details

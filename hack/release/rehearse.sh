@@ -17,7 +17,7 @@ work=$(mktemp -d)
 export KUBECONFIG=$work/kubeconfig
 cleanup() {
   status=$?
-  if [ "$status" -ne 0 ]; then
+  if [ "$status" -ne 0 ] && [ -s "$KUBECONFIG" ]; then
     kubectl -n "$namespace" get keycloak,statefulset,pods -o wide || true
     kubectl -n "$namespace" logs deployment/gopher-key-operator-controller-manager --tail=100 || true
   fi
