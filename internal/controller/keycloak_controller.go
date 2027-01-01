@@ -137,6 +137,17 @@ type observation struct {
 
 func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (observation, error) {
 	var seen observation
+	// First, so that an error later in the pass does not leave servers without
+	// it. A pass that cannot write it makes and changes nothing else.
+	var err error
+	if builders.NetworkPolicyEnabled(kc) {
+		_, err = r.serverSideApply(ctx, kc, builders.NetworkPolicy(kc))
+	} else {
+		err = r.deleteOwned(ctx, kc, builders.NetworkPolicyName(kc), &networkingv1.NetworkPolicy{})
+	}
+	if err != nil {
+		return seen, err
+	}
 	// Before the StatefulSet, so that its pods never wait for the Secret or
 	// restart for it.
 	if err := r.ensureAdminSecret(ctx, kc); err != nil {
@@ -230,14 +241,6 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		_, err = r.serverSideApply(ctx, kc, builders.Ingress(kc))
 	} else {
 		err = r.deleteOwned(ctx, kc, builders.IngressName(kc), &networkingv1.Ingress{})
-	}
-	if err != nil {
-		return seen, err
-	}
-	if builders.NetworkPolicyEnabled(kc) {
-		_, err = r.serverSideApply(ctx, kc, builders.NetworkPolicy(kc))
-	} else {
-		err = r.deleteOwned(ctx, kc, builders.NetworkPolicyName(kc), &networkingv1.NetworkPolicy{})
 	}
 	return seen, err
 }

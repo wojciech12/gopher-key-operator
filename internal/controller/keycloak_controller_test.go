@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -66,6 +67,17 @@ func sample(namespace string) *v2beta1.Keycloak {
 	Expect(yaml.UnmarshalStrict(manifest, kc)).To(Succeed())
 	kc.Namespace = namespace
 	return kc
+}
+
+// unreadableSecrets refuses every read of a Secret, as a Role without the right
+// does.
+type unreadableSecrets struct{ client.Client }
+
+func (c unreadableSecrets) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if _, ok := obj.(*corev1.Secret); ok {
+		return apierrors.NewForbidden(corev1.Resource("secrets"), key.Name, errors.New("refused by the test"))
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
 }
 
 // Each of these intents is from step 3 of the implementation plan.
@@ -243,6 +255,26 @@ var _ = Describe("Keycloak Controller", func() {
 		Expect(err).To(MatchError("Service theirs exists and was not made by the operator"))
 		Expect(get("theirs", theirs)).To(Succeed())
 		Expect(theirs.ResourceVersion).To(Equal(made))
+	})
+
+	// The NetworkPolicy closes the servers' ports, so nothing that goes wrong
+	// later in a pass may keep it from being written.
+	It("makes the NetworkPolicy although a Service name is taken", func() {
+		Expect(k8sClient.Create(ctx, &corev1.Service{Name: "taken", Namespace: namespace,
+			Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 80}}}})).To(Succeed())
+		update(func() { kc.Spec.HTTP.ServiceName = new("taken") })
+
+		_, err := reconcileKeycloak(r, kc)
+		Expect(err).To(MatchError(ContainSubstring("Service taken exists")))
+		Expect(get("keycloak-sample-network-policy", &networkingv1.NetworkPolicy{})).To(Succeed())
+	})
+
+	It("makes the NetworkPolicy although no Secret can be read", func() {
+		r.Client = unreadableSecrets{k8sClient}
+
+		_, err := reconcileKeycloak(r, kc)
+		Expect(err).To(MatchError(ContainSubstring("could not read Secret")))
+		Expect(get("keycloak-sample-network-policy", &networkingv1.NetworkPolicy{})).To(Succeed())
 	})
 
 	It("still updates its own Service when spec.http replaces the managed-by label", func() {
