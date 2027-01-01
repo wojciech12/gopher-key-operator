@@ -71,6 +71,8 @@ func (oidcKind) newResource() v2alpha1.ClientResource { return &v2alpha1.Keycloa
 
 func (oidcKind) finalizer() string { return oidcFinalizer }
 
+func (oidcKind) protocol() string { return oidcProtocol }
+
 // desired is the resource's client with its ID, protocol and secret. A field
 // that is not set is left out, for the server's default: it fails on a null.
 func (oidcKind) desired(ctx context.Context, c client.Reader, res v2alpha1.ClientResource) (desiredClient, error) {

@@ -48,7 +48,8 @@ probes of the kubelet have no certificate.
 
 * `realm` is printable ASCII and not `master`.
 * A `KeycloakOIDCClient` and a `KeycloakSAMLClient` of one name in one realm name the same client. The server does
-  not change a client's protocol, so the second of them is refused.
+  not change a client's protocol, so the second of them is refused. Deleting a resource never deletes a client of the other
+  protocol.
 * A `KeycloakSAMLClient` field with a single value that is not set takes the server's default when the client is
   made, and **keeps the server's value when it is written again**; removing the field from the resource does not
   reset it. A list that is not set is emptied. A new SAML client requires signed requests unless

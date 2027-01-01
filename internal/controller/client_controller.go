@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -64,6 +65,8 @@ type clientKind interface {
 	newResource() v2alpha1.ClientResource
 	// finalizer marks a resource that owns its client on the server.
 	finalizer() string
+	// protocol is that of the clients of the kind.
+	protocol() string
 	// desired returns what the resource asks to be written.
 	desired(ctx context.Context, c client.Reader, res v2alpha1.ClientResource) (desiredClient, error)
 }
@@ -122,7 +125,7 @@ func (r clientReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		if featureEnabled(kc) {
 			api, err := r.connect(ctx, kc)
 			if err == nil {
-				err = api.Delete(ctx, res.Reference().Realm, res.GetName())
+				err = r.delete(ctx, api, res)
 			}
 			if err != nil {
 				return r.failed(ctx, res, err)
@@ -138,6 +141,27 @@ func (r clientReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	status := v2alpha1.ClientStatus{UUID: &uuid, ObservedGeneration: new(res.GetGeneration()),
 		Conditions: clientConditions(res, "", metav1.Now())}
 	return ctrl.Result{RequeueAfter: rereadAfter}, r.report(ctx, res, status)
+}
+
+// delete deletes the client of the resource. One of the other kind's protocol
+// stays: a resource keeps its claim if its first write got no answer, and a
+// resource of the other kind may have made a client of that name since.
+func (r clientReconciler) delete(ctx context.Context, api *adminapi.API, res v2alpha1.ClientResource) error {
+	realm, id := res.Reference().Realm, res.GetName()
+	uuid, found, err := api.Find(ctx, realm, id)
+	if err != nil || uuid == "" || protocolOf(found) != r.kind.protocol() {
+		return err
+	}
+	return api.Delete(ctx, realm, id)
+}
+
+// protocolOf returns the protocol of a client as the server has it, or "".
+func protocolOf(found []byte) string {
+	var answer struct {
+		Protocol string `json:"protocol"`
+	}
+	_ = json.Unmarshal(found, &answer)
+	return answer.Protocol
 }
 
 // write brings the client on the server up to date and returns its identifier.

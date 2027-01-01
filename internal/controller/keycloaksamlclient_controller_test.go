@@ -22,6 +22,7 @@ package controller
 
 import (
 	"context"
+	"net/http"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -73,6 +74,25 @@ var _ = Describe("KeycloakSAMLClient Controller", func() {
 		ExpectWithOffset(1, err).NotTo(HaveOccurred())
 		ExpectWithOffset(1, client.IgnoreNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(res), res))).To(Succeed())
 	}
+
+	// The first write may have made the client, so the resource keeps its claim;
+	// a KeycloakOIDCClient of its name can make one afterwards.
+	It("leaves a client of the other kind when it is deleted with its claim", func() {
+		fake.onPut = func() { panic(http.ErrAbortHandler) }
+		Expect(k8sClient.Create(ctx, res)).To(Succeed())
+		pass()
+		Expect(res.Finalizers).NotTo(BeEmpty())
+		fake.do(func() {
+			fake.onPut = nil
+			fake.store(appsRealm, map[string]any{idField: webApp, protocolField: oidcProtocol})
+		})
+
+		Expect(k8sClient.Delete(ctx, res)).To(Succeed())
+		pass()
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(res), res))).To(BeTrue())
+		Expect(fake.client(webApp)).NotTo(BeNil())
+		Expect(fake.deletes).To(BeZero())
+	})
 
 	It("creates, changes and deletes a SAML client", func() {
 		Expect(k8sClient.Create(ctx, res)).To(Succeed())

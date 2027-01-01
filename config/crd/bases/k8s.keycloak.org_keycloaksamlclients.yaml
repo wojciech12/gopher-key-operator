@@ -46,8 +46,9 @@ spec:
             properties:
               client:
                 description: |-
-                  The client. Its ID is the resource's name. A field that is not set takes
-                  the server's default.
+                  The client. Its ID is the resource's name. A single value that is not set
+                  is the server's: its default on a new client, and kept on a change. A list
+                  that is not set is empty.
                 properties:
                   allowEcpFlow:
                     description: Allow the Enhanced Client or Proxy flow.

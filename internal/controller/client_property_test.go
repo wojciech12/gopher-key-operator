@@ -144,7 +144,8 @@ func takeOverValues() hegel.Generator[string] {
 func (m *clientMachine) RuleHandEdit(ht hegel.TestCase) {
 	note := hegel.Draw(ht, hegel.SampledFrom([]string{"by hand", "by another hand"}))
 	m.rig.fake.do(func() {
-		c := map[string]any{idField: m.name}
+		// A client on the server always has a protocol.
+		c := map[string]any{idField: m.name, protocolField: oidcProtocol}
 		if old, ok := m.rig.fake.clients["apps/"+m.name]; ok {
 			c = maps.Clone(old)
 		}
@@ -255,6 +256,11 @@ func (m *clientMachine) deletion(before map[string]any) prediction {
 		return out
 	case !m.ready:
 		out.problem = true
+		return out
+	case before == nil:
+		// The client is looked up first, and one that is not there needs no
+		// deletion.
+		m.owned, m.gone = false, true
 		return out
 	}
 	out.deletes = 1

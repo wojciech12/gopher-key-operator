@@ -69,6 +69,8 @@ func (samlKind) newResource() v2alpha1.ClientResource { return &v2alpha1.Keycloa
 
 func (samlKind) finalizer() string { return samlFinalizer }
 
+func (samlKind) protocol() string { return samlProtocol }
+
 // desired is the resource's client with its ID and protocol. A field that is
 // not set is left out of a new client, for the server's default: it fails on a
 // null.
