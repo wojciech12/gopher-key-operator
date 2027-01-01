@@ -54,18 +54,34 @@ rules:
 - apiGroups:
   - k8s.keycloak.org
   resources:
+  - keycloakoidcclients
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloakoidcclients/finalizers
+  - keycloakrealmimports/finalizers
+  - keycloaks/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
+  - keycloakoidcclients/status
+  verbs:
+  - patch
+- apiGroups:
+  - k8s.keycloak.org
+  resources:
   - keycloakrealmimports
   verbs:
   - get
   - list
   - watch
-- apiGroups:
-  - k8s.keycloak.org
-  resources:
-  - keycloakrealmimports/finalizers
-  - keycloaks/finalizers
-  verbs:
-  - update
 - apiGroups:
   - k8s.keycloak.org
   resources:

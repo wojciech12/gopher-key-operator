@@ -1,0 +1,216 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: keycloakoidcclients.k8s.keycloak.org
+spec:
+  group: k8s.keycloak.org
+  names:
+    kind: KeycloakOIDCClient
+    listKind: KeycloakOIDCClientList
+    plural: keycloakoidcclients
+    singular: keycloakoidcclient
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="HasErrors")].status
+      name: HasErrors
+      type: string
+    name: v2alpha1
+    schema:
+      openAPIV3Schema:
+        description: KeycloakOIDCClient is the Schema for the keycloakoidcclients
+          API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec defines the desired state of KeycloakOIDCClient
+            properties:
+              client:
+                description: |-
+                  The client. Its ID is the resource's name. A field that is not set takes
+                  the server's default.
+                properties:
+                  appUrl:
+                    description: The URL of the application's home page.
+                    type: string
+                  auth:
+                    description: How the client authenticates.
+                    properties:
+                      certificate:
+                        description: The certificate for authentication with a signed
+                          JWT.
+                        type: string
+                      method:
+                        description: The server's name of the method, such as client-secret.
+                        type: string
+                      secretRef:
+                        description: |-
+                          The client secret, from a Secret labeled
+                          operator.keycloak.org/kind: KeycloakOIDCClient.
+                        properties:
+                          key:
+                            description: The key of the secret to select from.  Must
+                              be a valid secret key.
+                            type: string
+                          name:
+                            default: ""
+                            description: |-
+                              Name of the referent.
+                              This field is effectively required, but due to backwards compatibility is
+                              allowed to be empty. Instances of this type with an empty value here are
+                              almost certainly wrong.
+                              More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                            type: string
+                          optional:
+                            description: Specify whether the Secret or its key must
+                              be defined
+                            type: boolean
+                        required:
+                        - key
+                        type: object
+                        x-kubernetes-map-type: atomic
+                    type: object
+                  description:
+                    type: string
+                  displayName:
+                    type: string
+                  enabled:
+                    description: A client is disabled unless this is true.
+                    type: boolean
+                  loginFlows:
+                    items:
+                      description: LoginFlow is a way a client can sign users or itself
+                        in.
+                      enum:
+                      - CIBA
+                      - DEVICE
+                      - DIRECT_GRANT
+                      - IMPLICIT
+                      - SERVICE_ACCOUNT
+                      - STANDARD
+                      - TOKEN_EXCHANGE
+                      type: string
+                    type: array
+                  redirectUris:
+                    description: URIs the browser can be sent to after a login.
+                    items:
+                      type: string
+                    type: array
+                  roles:
+                    description: Roles of the client.
+                    items:
+                      type: string
+                    type: array
+                  serviceAccountRoles:
+                    description: Roles of the client's service account.
+                    items:
+                      type: string
+                    type: array
+                  webOrigins:
+                    description: Origins that may make requests to the client.
+                    items:
+                      type: string
+                    type: array
+                type: object
+              keycloakCRName:
+                description: The name of the Keycloak, in the same namespace.
+                minLength: 1
+                type: string
+                x-kubernetes-validations:
+                - message: keycloakCRName is immutable
+                  rule: self == oldSelf
+              realm:
+                description: |-
+                  The realm of the client. It cannot be master, whose clients can hold full
+                  rights over the server.
+                  A database can take letters with accents, or unseen characters, for the
+                  plain letters of "master".
+                  Some databases compare names without case or trailing spaces.
+                  A dot segment would change the path of the request.
+                maxLength: 255
+                minLength: 1
+                type: string
+                x-kubernetes-validations:
+                - message: realm is immutable
+                  rule: self == oldSelf
+                - message: realm must be printable ASCII
+                  rule: self.matches('^[ -~]*$')
+                - message: realm master is not allowed
+                  rule: '!self.matches(''(?i)^master *$'')'
+                - message: realm cannot be . or ..
+                  rule: self != '.' && self != '..'
+            required:
+            - client
+            - keycloakCRName
+            - realm
+            type: object
+          status:
+            description: status defines the observed state of KeycloakOIDCClient
+            properties:
+              conditions:
+                items:
+                  description: |-
+                    KeycloakCondition has no reason field, as in the official operator, which is
+                    why it is not a metav1.Condition.
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      type: integer
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      type: string
+                  required:
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
+              observedGeneration:
+                description: The generation that was last written to the server.
+                format: int64
+                type: integer
+              uuid:
+                description: The server's identifier of the client.
+                type: string
+            type: object
+        required:
+        - spec
+        type: object
+        x-kubernetes-validations:
+        - message: metadata.name is the ID of a client built into Keycloak
+          rule: '!(self.metadata.name in [''account'', ''account-console'', ''admin-cli'',
+            ''broker'', ''realm-management'', ''security-admin-console'', ''admin-permissions'',
+            ''_system''])'
+    served: true
+    storage: true
+    subresources:
+      status: {}

@@ -272,6 +272,7 @@ var _ = Describe("Manager", Ordered, func() {
 	})
 
 	describeKeycloak()
+	describeClients()
 })
 
 // serviceAccountToken returns a token for the specified service account in the given namespace.

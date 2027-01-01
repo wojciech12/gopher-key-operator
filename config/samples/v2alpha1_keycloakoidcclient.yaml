@@ -1,0 +1,34 @@
+# Declares the client keycloakoidcclient-sample in the realm that
+# v2beta1_keycloakrealmimport.yaml imports. keycloak-sample must enable the
+# feature client-admin-api:v2, and the Secret keycloak-sample-admin must hold
+# the client-id and client-secret of an account the operator signs in with; see
+# the README. The client secret comes from a labeled Secret:
+#   kubectl create secret generic example-client --from-literal=client-secret=...
+#   kubectl label secret example-client operator.keycloak.org/kind=KeycloakOIDCClient
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: KeycloakOIDCClient
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: keycloakoidcclient-sample
+spec:
+  keycloakCRName: keycloak-sample
+  realm: example
+  client:
+    displayName: Example application
+    enabled: true
+    appUrl: https://app.example.com
+    redirectUris:
+    - https://app.example.com/callback
+    webOrigins:
+    - https://app.example.com
+    loginFlows:
+    - STANDARD
+    roles:
+    - reader
+    auth:
+      method: client-secret
+      secretRef:
+        name: example-client
+        key: client-secret

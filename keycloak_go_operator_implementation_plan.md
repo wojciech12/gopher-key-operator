@@ -12,7 +12,7 @@ Version 1 is not a drop-in replacement for the official operator:
 
 Goals:
 
-1. Deploy, configure, scale and update a Keycloak cluster for the 19 settings in section 2, with `Keycloak` (`k8s.keycloak.org/v2beta1`) as the only API version.
+1. Deploy, configure, scale and update a Keycloak cluster for the 20 settings in section 2, with `Keycloak` (`k8s.keycloak.org/v2beta1`) as the only API version.
 2. Keep day-2 changes safe: switching a feature off removes its resources, a paused server is left alone, and an image change stops the old servers before the new ones start.
 3. Test pure logic with property tests written with Hegel (section 4).
 
@@ -22,7 +22,7 @@ The parity target is Keycloak 26.8.4 and the official operator at its 26.8.4 rel
 
 ### Supported `Keycloak` spec fields
 
-Version 1 reads these 19 fields of `Keycloak` `v2beta1`:
+Version 1 reads these 20 fields of `Keycloak` `v2beta1`:
 
 1. `instances`
 2. `image`
@@ -43,18 +43,19 @@ Version 1 reads these 19 fields of `Keycloak` `v2beta1`:
 17. `imagePullSecrets`
 18. `startOptimized`
 19. `bootstrapAdmin`
+20. `admin` (only `tlsSecret`, for step 7)
 
 ### Fields not supported in version 1
 
-The other 12 of the official 31 fields are not supported: `admin`, `automountServiceAccountToken`, `env`, `httpManagement`, `import`, `livenessProbe`, `readinessProbe`, `scheduling`, `serviceMonitor`, `startupProbe`, `telemetry` and `tracing`.
+The other 11 of the official 31 fields are not supported: `automountServiceAccountToken`, `env`, `httpManagement`, `import`, `livenessProbe`, `readinessProbe`, `scheduling`, `serviceMonitor`, `startupProbe`, `telemetry` and `tracing`.
 
 The CRD does not define them. A manifest that uses one is refused by `kubectl`. An API client without strict field checking is accepted, and the server drops the field before the operator sees it. Either way the operator ignores it.
 
-Upstream example manifests are therefore not applied unmodified. For example, the official example uses `proxy`, which is supported, and the `v2alpha1` API version, which is not.
+Upstream example manifests are therefore not applied unmodified. For example, the official example uses `proxy`, which is supported, and the `v2alpha1` API version of `Keycloak`, which is not.
 
 ## 3. Roadmap
 
-The work is split into seven steps, 0 to 6. Each step ends with an exit check. Property tests are written in the step that writes the code they test (section 4).
+The work is split into eight steps, 0 to 7. Each step ends with an exit check. Property tests are written in the step that writes the code they test (section 4).
 
 ### Step 0 — Scaffold, pin and CI
 
@@ -162,6 +163,16 @@ Exit: the import reaches `Done` in `kind`. A realm above 1 MiB sets `HasErrors` 
 
 Exit: all checks pass on the release candidate, and the release check passes.
 
+### Step 7 — Client resources
+
+* `KeycloakOIDCClient` first, then `KeycloakSAMLClient`, `v2alpha1`, with the official fields. Both use one loop.
+* The loop calls the Keycloak Client Admin API v2, a preview in 26.8.4, so the server needs the feature `client-admin-api:v2` or `preview`. It signs in with the client credentials in the Secret `<keycloak name>-admin`. `spec.admin.tlsSecret` of the `Keycloak` gives a client certificate.
+* The server is written on a new generation, a changed client secret or a missing client, checked every 60 seconds. A change made by hand in Keycloak stays until then.
+* A client that already exists is refused unless the resource asks to take it over. A finalizer marks ownership, and deleting the resource deletes its client.
+* Clients can still be declared inside realm imports, or set in Keycloak.
+
+Exit: in `kind`, a client is created, changed and deleted, and an existing client is refused.
+
 ## 4. Property-based tests
 
 * Property tests are written with the Hegel skill (`.agents/skills/hegel`, installed in step 0), in the same step as the code they test.
@@ -182,6 +193,9 @@ Properties by step:
 | 3 | Suite C | Stateful sequence in envtest: `Create`, `RotateDBSecret`, `Scale`, `Pause`, `MutateHostname`, `Unpause`. |
 | 4 | Suite C: no mixed pods | With the test also playing the StatefulSet controller, no order of user, operator and pod events runs pods of two images or two cache settings together. |
 | 5 | Suite C | Adds `ImportRealm`. |
+| 7 | Client sequences | For any order of creating, editing, rotating, hand editing, deleting and failing, the server holds what the rules of step 7 say. |
+| 7 | Representation | The server gets every field the resource sets, the secret in place of its reference, and no `null`. |
+| 7 | Errors | No error repeats a secret the server echoes. |
 
 ## 5. Check against the official operator
 
@@ -205,7 +219,6 @@ Version 1 leaves out the parts below. The table shows what version 1 uses instea
 | Live comparison with Java | Recorded official output for about 12 resources, plus property tests on our code | Random combinations compared with Java |
 | Daily upstream check | A check at each Keycloak release (step 6) | Early notice |
 | Helm and OLM | The Kustomize manifests Kubebuilder already provides | Helm installs and an OperatorHub listing |
-| `v2alpha1` client resources | Clients inside realm imports, or set in Keycloak | Clients declared as their own resources |
 
 ### 6.1 Tracing, custom metrics and dashboards
 
@@ -240,12 +253,7 @@ Version 1 leaves out the parts below. The table shows what version 1 uses instea
 * OLM bundle with `operator-sdk generate bundle` and `operator-sdk bundle validate`.
 * Version 1 ships the Kustomize manifests that Kubebuilder already provides.
 
-### 6.5 OIDC and SAML client resources
-
-* `KeycloakOIDCClient` and `KeycloakSAMLClient`, `v2alpha1`, reconciled through the Keycloak Admin REST API v2 with mTLS and an admin Secret, a polling sync and finalizers for server-side cleanup.
-* Version 1: clients are declared inside realm imports, or set in Keycloak.
-
-### 6.6 Replacing the official operator on running servers
+### 6.5 Replacing the official operator on running servers
 
 Not in version 1. A version that must replace the official operator on running servers needs:
 
@@ -255,7 +263,7 @@ Not in version 1. A version that must replace the official operator on running s
 * the update Job for the `Auto` strategy;
 * a takeover step for resources the official operator owns. Its field manager still owns the fields it set, so a removed field can stay.
 
-### 6.7 Scale benchmark
+### 6.6 Scale benchmark
 
 * 100 or more `Keycloak` objects across namespaces, with a memory figure. The memory target is set only after step 6 measures it.
 
@@ -270,3 +278,4 @@ Not in version 1. A version that must replace the official operator on running s
 | 4 | Safe image updates | In `kind`, old pods stop before new ones start |
 | 5 | Realm import | Import reaches `Done`; realms above 1 MiB report `HasErrors` |
 | 6 | Release | Signed image under 30 MB compressed, SBOM, `govulncheck`, release check |
+| 7 | Client resources | In `kind`, a client is created, changed and deleted; property tests pass |

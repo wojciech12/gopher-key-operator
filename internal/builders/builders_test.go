@@ -62,7 +62,7 @@ func drawMap(ht *hegel.T, meaningfulKeys ...string) map[string]string {
 }
 
 var probeOptions = []string{
-	legacyManagementOption, managementHealthOption, managementSchemeOption, managementPathOption, httpPathOption,
+	legacyManagementOption, managementHealthOption, managementSchemeOption, managementPathOption, HTTPPathOption,
 }
 
 func drawOptions(ht *hegel.T) []v2beta1.ValueOrSecret {

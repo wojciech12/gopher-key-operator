@@ -42,6 +42,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
+	k8skeycloakorgv2alpha1 "github.com/wojciech12/gopher-key-operator/api/v2alpha1"
 	k8skeycloakorgv2beta1 "github.com/wojciech12/gopher-key-operator/api/v2beta1"
 	"github.com/wojciech12/gopher-key-operator/internal/controller"
 	// +kubebuilder:scaffold:imports
@@ -56,6 +57,7 @@ func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 
 	utilruntime.Must(k8skeycloakorgv2beta1.AddToScheme(scheme))
+	utilruntime.Must(k8skeycloakorgv2alpha1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
@@ -83,11 +85,12 @@ func proxyEnv() map[string]string {
 // clientOptions says what the manager's client reads from the API server. The
 // Role allows no list or watch of Secrets, which a cache would need. A
 // StatefulSet read from a lagging cache could report no pods while the old
-// ones run, and be given the new image.
+// ones run, and be given the new image. A KeycloakOIDCClient read from it could
+// miss the finalizer just added, and its own client be refused.
 func clientOptions() client.Options {
 	return client.Options{Cache: &client.CacheOptions{
 		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{},
-			&batchv1.Job{}},
+			&batchv1.Job{}, &k8skeycloakorgv2alpha1.KeycloakOIDCClient{}},
 	}}
 }
 
@@ -247,6 +250,13 @@ func main() {
 		Scheme: mgr.GetScheme(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloakrealmimport")
+		os.Exit(1)
+	}
+	if err := (&controller.KeycloakOIDCClientReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "keycloakoidcclient")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder

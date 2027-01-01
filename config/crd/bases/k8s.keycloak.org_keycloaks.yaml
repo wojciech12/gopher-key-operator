@@ -79,6 +79,16 @@ spec:
                   type: object
                 type: array
                 x-kubernetes-list-type: atomic
+              admin:
+                description: How the operator connects to the server. The server does
+                  not read it.
+                properties:
+                  tlsSecret:
+                    description: |-
+                      A TLS Secret with the client certificate and key the operator presents,
+                      for a server that asks for one.
+                    type: string
+                type: object
               bootstrapAdmin:
                 description: The admin created when the cluster is first initialized.
                 properties:

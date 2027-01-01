@@ -16,8 +16,10 @@ const (
 	managementHealthOption = "http-management-health-enabled"
 	managementSchemeOption = "http-management-scheme"
 	managementPathOption   = "http-management-relative-path"
-	httpPathOption         = "http-relative-path"
 )
+
+// HTTPPathOption is the option that moves the server's paths under another one.
+const HTTPPathOption = "http-relative-path"
 
 // SecretKey names one key of a Secret in the Keycloak's namespace.
 type SecretKey struct {
@@ -87,7 +89,7 @@ func endpoint(kc *v2beta1.Keycloak, secrets map[SecretKey]string) (probeEndpoint
 		e.port = mainPort
 	}
 
-	for _, name := range []string{managementPathOption, httpPathOption} {
+	for _, name := range []string{managementPathOption, HTTPPathOption} {
 		path, set, err := probeOption(kc, name, secrets)
 		if err != nil {
 			return e, err

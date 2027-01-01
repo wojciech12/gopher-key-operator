@@ -115,6 +115,18 @@ type KeycloakSpec struct {
 	// How updates of the deployment are done.
 	// +optional
 	Update *UpdateSpec `json:"update,omitempty"`
+
+	// How the operator connects to the server. The server does not read it.
+	// +optional
+	Admin *AdminSpec `json:"admin,omitempty"`
+}
+
+// AdminSpec configures the operator's own connections to the server.
+type AdminSpec struct {
+	// A TLS Secret with the client certificate and key the operator presents,
+	// for a server that asks for one.
+	// +optional
+	TLSSecret *string `json:"tlsSecret,omitempty"`
 }
 
 // ValueOrSecret is one server option.
