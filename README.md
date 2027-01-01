@@ -101,6 +101,14 @@ probes of the kubelet have no certificate.
 * **Delete the client resources before their namespace.** Otherwise the server, or what the operator needs to
   reach it, can go first, and the clients stay in its database.
 
+## Logs
+
+The operator writes one JSON object per line, at info level and above: `level`, `ts`, `logger`, `msg` and the
+fields of that message, with an error's text in `error`. 0.1.0 wrote plain console text with debug lines.
+
+For text a person can read, with debug lines, add `--zap-devel` to the manager's arguments; `make run` does. No line
+carries a stack trace unless `--zap-stacktrace-level` asks for one, also with `--zap-devel`.
+
 ## Upgrading a test install
 
 A StatefulSet made before the operator managed pods in parallel cannot be changed, and the status of its

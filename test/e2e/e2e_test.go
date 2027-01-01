@@ -273,6 +273,26 @@ var _ = Describe("Manager", Ordered, func() {
 
 	describeKeycloak()
 	describeClients()
+
+	// Last, so that it reads all the specs above made the manager write, from its
+	// start through their errors and recoveries.
+	It("writes only JSON lines, without stack traces", func() {
+		var log string
+		Eventually(func() string {
+			log = mustKubectl("logs", "deployment/gopher-key-operator-controller-manager")
+			return log
+		}).Should(ContainSubstring("Starting manager"))
+		lines := utils.GetNonEmptyLines(log)
+		errs := make([]string, 0, len(lines))
+		for _, line := range lines {
+			var entry struct{ Level, Error, Stacktrace string }
+			Expect(json.Unmarshal([]byte(line), &entry)).To(Succeed(), "Not a JSON line: %s", line)
+			Expect(entry.Level).To(BeElementOf("info", "error"), line)
+			Expect(entry.Stacktrace).To(BeEmpty(), line)
+			errs = append(errs, entry.Error)
+		}
+		Expect(errs).To(ContainElement(ContainSubstring("Service theirs exists and was not made by the operator")))
+	})
 })
 
 // serviceAccountToken returns a token for the specified service account in the given namespace.

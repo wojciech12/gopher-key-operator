@@ -20,15 +20,19 @@ import (
 	"crypto/tls"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
+	"github.com/go-logr/logr"
+	"go.uber.org/zap/zapcore"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/klog/v2"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -95,6 +99,22 @@ func keycloakReconciler(c client.Client, s *runtime.Scheme) *controller.Keycloak
 	return &controller.KeycloakReconciler{Client: c, Scheme: s, ProxyEnv: proxyEnv()}
 }
 
+// logOptions gives one JSON object per line at info level, unless a --zap-* flag
+// says otherwise. No stack traces: one shows where an error was logged, not where
+// it arose, and an expected one, such as a missing Secret, comes on every retry.
+func logOptions() zap.Options {
+	return zap.Options{StacktraceLevel: zapcore.PanicLevel}
+}
+
+// setLogger sends every log line of the process through one logger. Without it,
+// klog and the log package, which the HTTP servers use, write text.
+func setLogger(opts zap.Options) {
+	logger := zap.New(zap.UseFlagOptions(&opts))
+	ctrl.SetLogger(logger)
+	klog.SetLogger(logger)
+	slog.SetDefault(slog.New(logr.ToSlogHandler(logger)))
+}
+
 // nolint:gocyclo
 func main() {
 	var metricsAddr string
@@ -125,13 +145,11 @@ func main() {
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
-	opts := zap.Options{
-		Development: true,
-	}
+	opts := logOptions()
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
 
-	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+	setLogger(opts)
 
 	// if the enable-http2 flag is false (the default), http/2 should be disabled
 	// due to its vulnerabilities. More specifically, disabling http/2 will
