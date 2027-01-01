@@ -445,7 +445,7 @@ func versions(objects map[string]client.Object) map[string]string {
 }
 
 // desired returns what of each child the operator decides: all but what the API
-// server stamps on it.
+// server stamps on it and the annotations of the update history.
 func (c *cluster) desired(objects map[string]client.Object) map[string]any {
 	out := map[string]any{}
 	for id, o := range objects {
@@ -458,7 +458,7 @@ func (c *cluster) desired(objects map[string]client.Object) map[string]any {
 		c.must(json.Unmarshal(b, &all))
 		meta := all["metadata"].(map[string]any)
 		annotations, _ := meta["annotations"].(map[string]any)
-		for _, key := range []string{recreateUpdateAnnotation, updateReasonAnnotation} {
+		for _, key := range []string{recreateUpdateAnnotation, updateReasonAnnotation, updatingAnnotation} {
 			delete(annotations, key)
 		}
 		spec := all["spec"].(map[string]any)

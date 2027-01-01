@@ -234,12 +234,7 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		hold(desired)
 	}
 	mark(desired)
-	// After mark: the pods record nothing of it.
-	found := live
-	if err != nil {
-		found = nil
-	}
-	started, finished := trackUpdate(desired, found)
+	started, finished := trackUpdate(desired, live)
 
 	// Before the StatefulSet, so that its servers are never without one.
 	podLabels := []labels.Set{desired.Spec.Template.Labels}

@@ -18,7 +18,10 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"net"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -155,6 +158,27 @@ var _ = Describe("Events", func() {
 		}
 		Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 		Expect(passes(r, imp)).To(Equal([]string{"RealmImported"}))
+	})
+
+	// A lasting failure can name another port and time in every pass.
+	It("records a failure whose text differs only in ports and times once", func() {
+		fake := newFakeKeycloak(nil)
+		DeferCleanup(fake.server.Close)
+		rig, err := newClientRig(fake, nil)
+		Expect(err).NotTo(HaveOccurred())
+		res := rig.resource(webApp)
+		Expect(k8sClient.Create(ctx, res)).To(Succeed())
+		port := 40000
+		r := &KeycloakOIDCClientReconciler{Client: k8sClient, Scheme: scheme.Scheme, Recorder: recorder,
+			Dial: func(context.Context, string, string) (net.Conn, error) {
+				port++
+				return nil, fmt.Errorf("read tcp 10.0.0.1:%d->10.0.0.2:8443: reset at %s",
+					port, time.Now().Format(time.RFC3339Nano))
+			}}
+
+		Expect(passes(r, res)).To(Equal([]string{"ClientNotWritten"}))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(res), res)).To(Succeed())
+		Expect(message(res.Status.Conditions[0])).To(ContainSubstring(fmt.Sprintf(":%d->", port)))
 	})
 
 	It("records a client written and refused once", func() {

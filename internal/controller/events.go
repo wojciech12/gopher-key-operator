@@ -17,6 +17,7 @@ limitations under the License.
 package controller
 
 import (
+	"regexp"
 	"strconv"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -36,8 +37,7 @@ import (
 // +kubebuilder:rbac:groups=events.k8s.io,namespace=gopher-key-operator-system,resources=events,verbs=create;patch
 
 // event is what an Event says. Every note is a fixed text: an error can quote a
-// value read from a Secret, so the status alone holds it. Repeats of one reason
-// are counted on one Event, which keeps the first note.
+// value read from a Secret, so the status alone holds it.
 type event struct {
 	kind, reason, action, note string
 }
@@ -65,10 +65,14 @@ func record(recorder events.EventRecorder, obj runtime.Object, e event) {
 	}
 }
 
-// newProblem says whether HasErrors turned on, or says something else than before.
+// varying is what of an error's text can differ between passes that fail for
+// one reason: a time, and the port a connection was made from.
+var varying = regexp.MustCompile(`\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[0-9.:+Z-]*( [+-]\d{4} \w+)?( m=[+-][0-9.]+)?|:\d+->`)
+
+// newProblem says whether HasErrors turned on, or gives another reason than before.
 func newProblem(before, after []v2beta1.KeycloakCondition) bool {
 	was, is := find(before, v2beta1.ConditionHasErrors), find(after, v2beta1.ConditionHasErrors)
-	return is.Status == metav1.ConditionTrue && (was.Status != metav1.ConditionTrue || message(was) != message(is))
+	return is.Status == metav1.ConditionTrue && (was.Status != metav1.ConditionTrue || varying.ReplaceAllString(message(was), "") != varying.ReplaceAllString(message(is), ""))
 }
 
 func find(conditions []v2beta1.KeycloakCondition, kind string) v2beta1.KeycloakCondition {
@@ -86,18 +90,14 @@ func find(conditions []v2beta1.KeycloakCondition, kind string) v2beta1.KeycloakC
 const updatingAnnotation = "operator.keycloak.org/updating"
 
 // trackUpdate keeps updatingAnnotation on desired and says whether the step from
-// live to it starts or ends an update. live is nil without a StatefulSet.
+// live to it starts or ends an update. live is empty without a StatefulSet.
 func trackUpdate(desired, live *appsv1.StatefulSet) (started, finished bool) {
-	was := false
-	busy := desired.Annotations[builders.MigratingAnnotation] == strconv.FormatBool(true)
-	if live != nil {
-		_, was = live.Annotations[updatingAnnotation]
-		cache, known := live.Annotations[cacheAnnotation]
-		image, marked := live.Annotations[imageAnnotation]
-		busy = busy || isRolling(live) ||
-			marked && image != desired.Annotations[imageAnnotation] ||
-			known && cache != desired.Annotations[cacheAnnotation]
-	}
+	_, was := live.Annotations[updatingAnnotation]
+	cache, known := live.Annotations[cacheAnnotation]
+	image, marked := live.Annotations[imageAnnotation]
+	busy := desired.Annotations[builders.MigratingAnnotation] == strconv.FormatBool(true) || isRolling(live) ||
+		marked && image != desired.Annotations[imageAnnotation] ||
+		known && cache != desired.Annotations[cacheAnnotation]
 	finished = was && !busy && live.Status.ObservedGeneration >= live.Generation &&
 		desired.Spec.Replicas != nil && live.Status.ReadyReplicas >= *desired.Spec.Replicas
 	if busy || was && !finished {
