@@ -411,7 +411,7 @@ func describeKeycloak() {
 
 			mustKubectl("create", "serviceaccount", "standin-account")
 			// The StatefulSet controller tries again ever more rarely.
-			servers = expectServers(newImage, servers, 5*time.Minute)
+			servers = expectServers(settings.image, servers, 5*time.Minute)
 			Expect(condition("Ready", "message")).To(BeEmpty())
 		})
 
