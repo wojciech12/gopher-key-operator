@@ -52,7 +52,9 @@ const (
 	secretVersionAnnotation = "operator.keycloak.org/client-secret-version"
 
 	clientAdminFeature = "client-admin-api:v2"
-	previewFeature     = "preview"
+	// The server refuses a versioned name among the disabled features.
+	clientAdminUnversioned = "client-admin-api"
+	previewFeature         = "preview"
 
 	// The keys of the Secret <keycloak>-admin, as the official operator has them.
 	adminClientIDKey     = "client-id"
@@ -241,7 +243,7 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 
 func featureEnabled(kc *v2beta1.Keycloak) bool {
 	f := kc.Spec.Features
-	if f == nil || slices.Contains(f.Disabled, clientAdminFeature) {
+	if f == nil || slices.Contains(f.Disabled, clientAdminUnversioned) {
 		return false
 	}
 	return slices.Contains(f.Enabled, clientAdminFeature) || slices.Contains(f.Enabled, previewFeature)

@@ -46,7 +46,9 @@ var drawnClients atomic.Int64
 
 const (
 	secretUnreadable = "unreadable"
-	displayNameField = "displayName"
+	// The feature as Keycloak 26.8.4 names it without its version.
+	unversionedFeature = "client-admin-api"
+	displayNameField   = "displayName"
 )
 
 // What the fake does with a PUT or a DELETE.
@@ -185,7 +187,8 @@ func (m *clientMachine) setFeature(feature string) {
 	case "none":
 		spec.Enabled = nil
 	case "disabled":
-		spec.Enabled, spec.Disabled = []string{previewFeature}, []string{clientAdminFeature}
+		// Keycloak 26.8.4's Profile.java refuses a versioned name here.
+		spec.Enabled, spec.Disabled = []string{previewFeature}, []string{unversionedFeature}
 	}
 	kc := &v2beta1.Keycloak{}
 	m.must(k8sClient.Get(context.Background(), client.ObjectKeyFromObject(m.rig.keycloak), kc))

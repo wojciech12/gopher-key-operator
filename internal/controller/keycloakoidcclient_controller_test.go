@@ -391,7 +391,13 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		},
 		Entry("the Keycloak is not there", func() { res.Spec.KeycloakCRName = "nope" }, "there is no Keycloak nope"),
 		Entry("the feature is not enabled", func() {
-			rig.keycloak.Spec.Features = &v2beta1.FeatureSpec{Enabled: []string{"client-admin-api"}}
+			rig.keycloak.Spec.Features = &v2beta1.FeatureSpec{Enabled: []string{unversionedFeature}}
+			Expect(k8sClient.Update(ctx, rig.keycloak)).To(Succeed())
+		}, "does not enable the feature client-admin-api:v2"),
+		// Keycloak 26.8.4's Profile.java takes only the unversioned name here.
+		Entry("the feature is disabled", func() {
+			rig.keycloak.Spec.Features = &v2beta1.FeatureSpec{Enabled: []string{previewFeature},
+				Disabled: []string{unversionedFeature}}
 			Expect(k8sClient.Update(ctx, rig.keycloak)).To(Succeed())
 		}, "does not enable the feature client-admin-api:v2"),
 		Entry("no replica is ready", func() { Expect(rig.ready(0)).To(Succeed()) }, "waiting for a ready replica"),
