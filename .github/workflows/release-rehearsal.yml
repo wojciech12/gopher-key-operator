@@ -1,0 +1,43 @@
+name: Release rehearsal
+
+# Publishes to a registry on the runner and installs from there on a kind cluster: see
+# hack/release/rehearse.sh. It has no right to publish anything.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  rehearse:
+    permissions:
+      contents: read
+    name: Publish and install
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install kind
+        run: |
+          curl -fLo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  kind" | sha256sum --check
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+
+      - name: Install cosign and syft
+        run: |
+          hack/release/install-tools.sh "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools" >>"$GITHUB_PATH"
+
+      - name: Publish to a registry on this runner and install from it
+        run: hack/release/rehearse.sh

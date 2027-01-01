@@ -1,0 +1,575 @@
+keycloakoidcclients only official: v2alpha1.^.spec.client.createdTimestamp
+keycloakoidcclients only official: v2alpha1.^.spec.client.updatedTimestamp
+keycloakoidcclients only official: v2alpha1.^.status.hash
+keycloakoidcclients only ours: v2alpha1.^.apiVersion
+keycloakoidcclients only ours: v2alpha1.^.kind
+keycloakoidcclients only ours: v2alpha1.^.metadata
+keycloakoidcclients v2alpha1 ^ unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, - XValidations: nil, + XValidations: v1.ValidationRules{ + { + Rule: "!(self.metadata.name in ['account', 'account-console', 'admin-cl"..., + Message: "metadata.name is the ID of a client built into Keycloak", + }, + }, } 
+keycloakoidcclients v2alpha1 ^.spec.client.auth.secretRef required: new required fields: [key]
+keycloakoidcclients v2alpha1 ^.spec.client.auth.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloakoidcclients v2alpha1 ^.spec.client.auth.secretRef.name default: default added when there was none previously : "\"\""
+keycloakoidcclients v2alpha1 ^.spec.keycloakCRName minLength: minimum constraint added when there was none previously : 1
+keycloakoidcclients v2alpha1 ^.spec.keycloakCRName unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, XValidations: v1.ValidationRules{ { Rule: "self == oldSelf", - Message: "keycloakCrName is immutable", + Message: "keycloakCRName is immutable", MessageExpression: "", Reason: nil, ... // 2 identical fields }, }, } 
+keycloakoidcclients v2alpha1 ^.spec.realm maxLength: maximum constraint added when there was none previously : 255
+keycloakoidcclients v2alpha1 ^.spec.realm minLength: minimum constraint added when there was none previously : 1
+keycloakoidcclients v2alpha1 ^.spec.realm unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, XValidations: v1.ValidationRules{ {Rule: "self == oldSelf", Message: "realm is immutable"}, + {Rule: "self.matches('^[ -~]*$')", Message: "realm must be printable ASCII"}, + {Rule: "!self.matches('(?i)^master *$')", Message: "realm master is not allowed"}, + {Rule: "self != '.' && self != '..'", Message: "realm cannot be . or .."}, }, } 
+keycloakoidcclients v2alpha1 ^.status.conditions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloakoidcclients v2alpha1 ^.status.conditions.items required: new required fields: [status type]
+keycloakoidcclients v2alpha1 ^.status.conditions.items.lastTransitionTime unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "date-time", Title: "", Default: nil, ... // 36 identical fields } 
+keycloakoidcclients v2alpha1 ^.status.conditions.items.observedGeneration unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloakoidcclients v2alpha1 ^.status.conditions.items.status enum: enum constraint added when there was none previously : ["False" "True" "Unknown"]
+keycloakoidcclients v2alpha1 ^.status.observedGeneration unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloakrealmimports only official: v2beta1.^.spec.labels
+keycloakrealmimports only official: v2beta1.^.spec.realm.accessCodeLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.accessCodeLifespanLogin
+keycloakrealmimports only official: v2beta1.^.spec.realm.accessCodeLifespanUserAction
+keycloakrealmimports only official: v2beta1.^.spec.realm.accessTokenLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.accessTokenLifespanForImplicitFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.accountTheme
+keycloakrealmimports only official: v2beta1.^.spec.realm.actionTokenGeneratedByAdminLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.actionTokenGeneratedByUserLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.adminEventsDetailsEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.adminEventsEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.adminPermissionsClient
+keycloakrealmimports only official: v2beta1.^.spec.realm.adminPermissionsEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.adminTheme
+keycloakrealmimports only official: v2beta1.^.spec.realm.applicationScopeMappings
+keycloakrealmimports only official: v2beta1.^.spec.realm.applications
+keycloakrealmimports only official: v2beta1.^.spec.realm.attributes
+keycloakrealmimports only official: v2beta1.^.spec.realm.authenticationFlows
+keycloakrealmimports only official: v2beta1.^.spec.realm.authenticatorConfig
+keycloakrealmimports only official: v2beta1.^.spec.realm.browserFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.browserSecurityHeaders
+keycloakrealmimports only official: v2beta1.^.spec.realm.bruteForceProtected
+keycloakrealmimports only official: v2beta1.^.spec.realm.bruteForceStrategy
+keycloakrealmimports only official: v2beta1.^.spec.realm.certificate
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientAuthenticationFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientOfflineSessionIdleTimeout
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientOfflineSessionMaxLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientPolicies
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientProfiles
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientScopeMappings
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientScopes
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientSessionIdleTimeout
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientSessionMaxLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.clientTemplates
+keycloakrealmimports only official: v2beta1.^.spec.realm.clients
+keycloakrealmimports only official: v2beta1.^.spec.realm.codeSecret
+keycloakrealmimports only official: v2beta1.^.spec.realm.components
+keycloakrealmimports only official: v2beta1.^.spec.realm.defaultDefaultClientScopes
+keycloakrealmimports only official: v2beta1.^.spec.realm.defaultGroups
+keycloakrealmimports only official: v2beta1.^.spec.realm.defaultLocale
+keycloakrealmimports only official: v2beta1.^.spec.realm.defaultOptionalClientScopes
+keycloakrealmimports only official: v2beta1.^.spec.realm.defaultRole
+keycloakrealmimports only official: v2beta1.^.spec.realm.defaultRoles
+keycloakrealmimports only official: v2beta1.^.spec.realm.defaultSignatureAlgorithm
+keycloakrealmimports only official: v2beta1.^.spec.realm.directGrantFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.displayName
+keycloakrealmimports only official: v2beta1.^.spec.realm.displayNameHtml
+keycloakrealmimports only official: v2beta1.^.spec.realm.dockerAuthenticationFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.duplicateEmailsAllowed
+keycloakrealmimports only official: v2beta1.^.spec.realm.editUsernameAllowed
+keycloakrealmimports only official: v2beta1.^.spec.realm.emailTheme
+keycloakrealmimports only official: v2beta1.^.spec.realm.enabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.enabledEventTypes
+keycloakrealmimports only official: v2beta1.^.spec.realm.eventsEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.eventsExpiration
+keycloakrealmimports only official: v2beta1.^.spec.realm.eventsListeners
+keycloakrealmimports only official: v2beta1.^.spec.realm.failureFactor
+keycloakrealmimports only official: v2beta1.^.spec.realm.federatedUsers
+keycloakrealmimports only official: v2beta1.^.spec.realm.firstBrokerLoginFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.groups
+keycloakrealmimports only official: v2beta1.^.spec.realm.id
+keycloakrealmimports only official: v2beta1.^.spec.realm.identityProviderMappers
+keycloakrealmimports only official: v2beta1.^.spec.realm.identityProviders
+keycloakrealmimports only official: v2beta1.^.spec.realm.internationalizationEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.keycloakVersion
+keycloakrealmimports only official: v2beta1.^.spec.realm.localizationTexts
+keycloakrealmimports only official: v2beta1.^.spec.realm.loginTheme
+keycloakrealmimports only official: v2beta1.^.spec.realm.loginWithEmailAllowed
+keycloakrealmimports only official: v2beta1.^.spec.realm.maxDeltaTimeSeconds
+keycloakrealmimports only official: v2beta1.^.spec.realm.maxFailureWaitSeconds
+keycloakrealmimports only official: v2beta1.^.spec.realm.maxSecondaryAuthFailures
+keycloakrealmimports only official: v2beta1.^.spec.realm.maxTemporaryLockouts
+keycloakrealmimports only official: v2beta1.^.spec.realm.minimumQuickLoginWaitSeconds
+keycloakrealmimports only official: v2beta1.^.spec.realm.notBefore
+keycloakrealmimports only official: v2beta1.^.spec.realm.oauth2DeviceCodeLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.oauth2DevicePollingInterval
+keycloakrealmimports only official: v2beta1.^.spec.realm.oauthClients
+keycloakrealmimports only official: v2beta1.^.spec.realm.offlineSessionIdleTimeout
+keycloakrealmimports only official: v2beta1.^.spec.realm.offlineSessionMaxLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.offlineSessionMaxLifespanEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.organizations
+keycloakrealmimports only official: v2beta1.^.spec.realm.organizationsEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpPolicyAlgorithm
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpPolicyCodeReusable
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpPolicyDigits
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpPolicyInitialCounter
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpPolicyLookAheadWindow
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpPolicyPeriod
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpPolicyType
+keycloakrealmimports only official: v2beta1.^.spec.realm.otpSupportedApplications
+keycloakrealmimports only official: v2beta1.^.spec.realm.passwordCredentialGrantAllowed
+keycloakrealmimports only official: v2beta1.^.spec.realm.passwordPolicy
+keycloakrealmimports only official: v2beta1.^.spec.realm.permanentLockout
+keycloakrealmimports only official: v2beta1.^.spec.realm.privateKey
+keycloakrealmimports only official: v2beta1.^.spec.realm.protocolMappers
+keycloakrealmimports only official: v2beta1.^.spec.realm.publicKey
+keycloakrealmimports only official: v2beta1.^.spec.realm.quickLoginCheckMilliSeconds
+keycloakrealmimports only official: v2beta1.^.spec.realm.realm
+keycloakrealmimports only official: v2beta1.^.spec.realm.refreshTokenMaxReuse
+keycloakrealmimports only official: v2beta1.^.spec.realm.registrationAllowed
+keycloakrealmimports only official: v2beta1.^.spec.realm.registrationEmailAsUsername
+keycloakrealmimports only official: v2beta1.^.spec.realm.registrationFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.rememberMe
+keycloakrealmimports only official: v2beta1.^.spec.realm.requiredActions
+keycloakrealmimports only official: v2beta1.^.spec.realm.requiredCredentials
+keycloakrealmimports only official: v2beta1.^.spec.realm.resetCredentialsFlow
+keycloakrealmimports only official: v2beta1.^.spec.realm.resetPasswordAllowed
+keycloakrealmimports only official: v2beta1.^.spec.realm.revokeRefreshToken
+keycloakrealmimports only official: v2beta1.^.spec.realm.roles
+keycloakrealmimports only official: v2beta1.^.spec.realm.scimApiEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.scopeMappings
+keycloakrealmimports only official: v2beta1.^.spec.realm.smtpServer
+keycloakrealmimports only official: v2beta1.^.spec.realm.social
+keycloakrealmimports only official: v2beta1.^.spec.realm.socialProviders
+keycloakrealmimports only official: v2beta1.^.spec.realm.sslRequired
+keycloakrealmimports only official: v2beta1.^.spec.realm.ssoSessionIdleTimeout
+keycloakrealmimports only official: v2beta1.^.spec.realm.ssoSessionIdleTimeoutRememberMe
+keycloakrealmimports only official: v2beta1.^.spec.realm.ssoSessionMaxLifespan
+keycloakrealmimports only official: v2beta1.^.spec.realm.ssoSessionMaxLifespanRememberMe
+keycloakrealmimports only official: v2beta1.^.spec.realm.supportedLocales
+keycloakrealmimports only official: v2beta1.^.spec.realm.updateProfileOnInitialSocialLogin
+keycloakrealmimports only official: v2beta1.^.spec.realm.userFederationMappers
+keycloakrealmimports only official: v2beta1.^.spec.realm.userFederationProviders
+keycloakrealmimports only official: v2beta1.^.spec.realm.userManagedAccessAllowed
+keycloakrealmimports only official: v2beta1.^.spec.realm.users
+keycloakrealmimports only official: v2beta1.^.spec.realm.verifiableCredentialsEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.verifyEmail
+keycloakrealmimports only official: v2beta1.^.spec.realm.waitIncrementSeconds
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyAcceptableAaguids
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyAttestationConveyancePreference
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyAuthenticatorAttachment
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyAvoidSameAuthenticatorRegister
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyCreateTimeout
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyExtraOrigins
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessAcceptableAaguids
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessAttestationConveyancePreference
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessAuthenticatorAttachment
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessCreateTimeout
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessExtraOrigins
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessMediation
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessPasskeysEnabled
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessRequireResidentKey
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessResidentKey
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessRpEntityName
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessRpId
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessSignatureAlgorithms
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyPasswordlessUserVerificationRequirement
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyRequireResidentKey
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyResidentKey
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyRpEntityName
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyRpId
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicySignatureAlgorithms
+keycloakrealmimports only official: v2beta1.^.spec.realm.webAuthnPolicyUserVerificationRequirement
+keycloakrealmimports only official: v2beta1.^.spec.resources
+keycloakrealmimports only ours: v2beta1.^.apiVersion
+keycloakrealmimports only ours: v2beta1.^.kind
+keycloakrealmimports only ours: v2beta1.^.metadata
+keycloakrealmimports v2beta1 ^ required: new required fields: [spec]
+keycloakrealmimports v2beta1 ^ unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, - XValidations: nil, + XValidations: v1.ValidationRules{ + { + Rule: "size(self.metadata.name) <= 63", + Message: "metadata.name must be at most 63 characters", + }, + }, } 
+keycloakrealmimports v2beta1 ^.spec.keycloakCRName minLength: minimum constraint added when there was none previously : 1
+keycloakrealmimports v2beta1 ^.spec.placeholders unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ID: "", Schema: "", Ref: nil, - Description: "", + Description: "Placeholder is where the value of a placeholder comes from.", Type: "object", Format: "", ... // 14 identical fields MaxProperties: nil, MinProperties: nil, - Required: nil, + Required: []string{"secret"}, Items: nil, AllOf: nil, OneOf: nil, AnyOf: nil, Not: nil, Properties: map[string]v1.JSONSchemaProps{ "secret": { ID: "", Schema: "", Ref: nil, - Description: "", + Description: "SecretKeySelector selects a key of a Secret.", Type: "object", Format: "", ... // 14 identical fields MaxProperties: nil, MinProperties: nil, - Required: nil, + Required: []string{"key"}, Items: nil, AllOf: nil, OneOf: nil, AnyOf: nil, Not: nil, Properties: map[string]v1.JSONSchemaProps{ "key": { ID: "", Schema: "", Ref: nil, - Description: "", + Description: "key is the key of the secret to select from. Must be a valid secret key.", Type: "string", Format: "", ... // 38 identical fields }, "name": { ID: "", Schema: "", Ref: nil, - Description: "", + Description: ( + """ + name of the referent. + This field is effectively required, but due to backwards compatibility is + allowed to be empty. Instances of this type with an empty value here are + almost certainly wrong. + More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names + """ + ), Type: "string", Format: "", Title: "", - Default: nil, + Default: s"&JSON{Raw:*[34 34],}", Maximum: nil, ExclusiveMaximum: false, ... // 34 identical fields }, "optional": { ID: "", Schema: "", Ref: nil, - Description: "", + Description: "optional specifies whether the Secret or its key must be defined", Type: "boolean", Format: "", ... // 38 identical fields }, }, AdditionalProperties: nil, PatternProperties: nil, ... // 9 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, }, }, AdditionalProperties: nil, PatternProperties: nil, ... // 13 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloakrealmimports v2beta1 ^.spec.placeholders.additionalProperties required: new required fields: [secret]
+keycloakrealmimports v2beta1 ^.spec.placeholders.additionalProperties.secret required: new required fields: [key]
+keycloakrealmimports v2beta1 ^.spec.placeholders.additionalProperties.secret unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloakrealmimports v2beta1 ^.spec.placeholders.additionalProperties.secret.name default: default added when there was none previously : "\"\""
+keycloakrealmimports v2beta1 ^.spec.realm unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 35 identical fields Example: nil, Nullable: false, - XPreserveUnknownFields: nil, + XPreserveUnknownFields: &true, XEmbeddedResource: false, XIntOrString: false, ... // 4 identical fields } 
+keycloakrealmimports v2beta1 ^.status.conditions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloakrealmimports v2beta1 ^.status.conditions.items required: new required fields: [status type]
+keycloakrealmimports v2beta1 ^.status.conditions.items.lastTransitionTime unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "date-time", Title: "", Default: nil, ... // 36 identical fields } 
+keycloakrealmimports v2beta1 ^.status.conditions.items.observedGeneration unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloakrealmimports v2beta1 ^.status.conditions.items.status enum: enum constraint added when there was none previously : ["False" "True" "Unknown"]
+keycloaks only official: v2beta1.^.spec.automountServiceAccountToken
+keycloaks only official: v2beta1.^.spec.env
+keycloaks only official: v2beta1.^.spec.httpManagement
+keycloaks only official: v2beta1.^.spec.import
+keycloaks only official: v2beta1.^.spec.livenessProbe
+keycloaks only official: v2beta1.^.spec.readinessProbe
+keycloaks only official: v2beta1.^.spec.scheduling
+keycloaks only official: v2beta1.^.spec.serviceMonitor
+keycloaks only official: v2beta1.^.spec.startupProbe
+keycloaks only official: v2beta1.^.spec.telemetry
+keycloaks only official: v2beta1.^.spec.tracing
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.creationTimestamp
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.deletionGracePeriodSeconds
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.deletionTimestamp
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.generateName
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.generation
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.managedFields
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.ownerReferences
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.resourceVersion
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.selfLink
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.metadata.uid
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.creationTimestamp
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.deletionGracePeriodSeconds
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.deletionTimestamp
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.generateName
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.generation
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.managedFields
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.ownerReferences
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.resourceVersion
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.selfLink
+keycloaks only official: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.metadata.uid
+keycloaks only official: v2beta1.^.spec.update.labels
+keycloaks only official: v2beta1.^.spec.update.revision
+keycloaks only official: v2beta1.^.spec.update.scheduling
+keycloaks only ours: v2beta1.^.apiVersion
+keycloaks only ours: v2beta1.^.kind
+keycloaks only ours: v2beta1.^.metadata
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.hostCgroupNamespace
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.lifecycle.postStart.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.lifecycle.preStop.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.securityContext.cgroupOptions
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.securityContext.seccompProfile.oci
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.containers.items.volumeMounts.items.bindMountOptions
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.hostCgroupNamespace
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.lifecycle.postStart.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.lifecycle.preStop.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.securityContext.cgroupOptions
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.securityContext.seccompProfile.oci
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.volumeMounts.items.bindMountOptions
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.evictionResponders
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.hostCgroupNamespace
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.lifecycle.postStart.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.lifecycle.preStop.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.securityContext.cgroupOptions
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.securityContext.seccompProfile.oci
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.grpc.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.httpGet.protocol
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.initContainers.items.volumeMounts.items.bindMountOptions
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.podNetwork
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.securityContext.seccompProfile.oci
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.configMap.defaultUser
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.configMap.items.items.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.downwardAPI.defaultUser
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.downwardAPI.items.items.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.emptyDir.mode
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.projected.defaultUser
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.clusterTrustBundle.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.configMap.items.items.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.downwardAPI.items.items.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.podCertificate.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.secret.items.items.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.serviceAccountToken.user
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.secret.defaultUser
+keycloaks only ours: v2beta1.^.spec.unsupported.podTemplate.spec.volumes.items.secret.items.items.user
+keycloaks v2beta1 ^ required: new required fields: [spec]
+keycloaks v2beta1 ^.spec.additionalOptions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.additionalOptions.items required: new required fields: [name]
+keycloaks v2beta1 ^.spec.additionalOptions.items.secret required: new required fields: [key]
+keycloaks v2beta1 ^.spec.additionalOptions.items.secret unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.additionalOptions.items.secret.name default: default added when there was none previously : "\"\""
+keycloaks v2beta1 ^.spec.cache.configMapFile required: new required fields: [key]
+keycloaks v2beta1 ^.spec.cache.configMapFile unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.cache.configMapFile.name default: default added when there was none previously : "\"\""
+keycloaks v2beta1 ^.spec.db.passwordSecret required: new required fields: [key]
+keycloaks v2beta1 ^.spec.db.passwordSecret unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.db.passwordSecret.name default: default added when there was none previously : "\"\""
+keycloaks v2beta1 ^.spec.db.poolInitialSize unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.db.poolMaxSize unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.db.poolMinSize unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.db.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.db.usernameSecret required: new required fields: [key]
+keycloaks v2beta1 ^.spec.db.usernameSecret unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.db.usernameSecret.name default: default added when there was none previously : "\"\""
+keycloaks v2beta1 ^.spec.features.disabled unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.features.enabled unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.http.httpPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.http.httpsPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.http.serviceHttpPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.http.serviceHttpsPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.image pattern: pattern added : "" -> "^\\S+$"
+keycloaks v2beta1 ^.spec.imagePullSecrets unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.imagePullSecrets.items unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.imagePullSecrets.items.name default: default added when there was none previously : "\"\""
+keycloaks v2beta1 ^.spec.instances default: default added when there was none previously : "1"
+keycloaks v2beta1 ^.spec.instances unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.networkPolicy.http unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.ipBlock required: new required fields: [cidr]
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.ipBlock.except unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.namespaceSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.namespaceSelector.matchExpressions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.namespaceSelector.matchExpressions.items required: new required fields: [key operator]
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.namespaceSelector.matchExpressions.items.values unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.podSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.podSelector.matchExpressions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.podSelector.matchExpressions.items required: new required fields: [key operator]
+keycloaks v2beta1 ^.spec.networkPolicy.http.items.podSelector.matchExpressions.items.values unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.ipBlock required: new required fields: [cidr]
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.ipBlock.except unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.namespaceSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.namespaceSelector.matchExpressions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.namespaceSelector.matchExpressions.items required: new required fields: [key operator]
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.namespaceSelector.matchExpressions.items.values unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.podSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.podSelector.matchExpressions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.podSelector.matchExpressions.items required: new required fields: [key operator]
+keycloaks v2beta1 ^.spec.networkPolicy.https.items.podSelector.matchExpressions.items.values unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.ipBlock required: new required fields: [cidr]
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.ipBlock.except unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.namespaceSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.namespaceSelector.matchExpressions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.namespaceSelector.matchExpressions.items required: new required fields: [key operator]
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.namespaceSelector.matchExpressions.items.values unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.podSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.podSelector.matchExpressions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.podSelector.matchExpressions.items required: new required fields: [key operator]
+keycloaks v2beta1 ^.spec.networkPolicy.management.items.podSelector.matchExpressions.items.values unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.resources.claims unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 38 identical fields XEmbeddedResource: false, XIntOrString: false, - XListMapKeys: nil, + XListMapKeys: []string{"name"}, - XListType: nil, + XListType: &"map", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.spec.resources.claims.items required: new required fields: [name]
+keycloaks v2beta1 ^.spec.resources.limits unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.resources.limits.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.resources.requests unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.resources.requests.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.truststores unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ID: "", Schema: "", Ref: nil, - Description: "", + Description: "Truststore names one source of trust material: a Secret or a ConfigMap.", Type: "object", Format: "", ... // 20 identical fields AnyOf: nil, Not: nil, Properties: map[string]v1.JSONSchemaProps{ "configMap": { ID: "", Schema: "", Ref: nil, Description: strings.Join({ "T", - "he ConfigMap containing the trust material - only set one of the", - " other secret or configMap", + "ruststoreSource refers to a Secret or ConfigMap.", }, ""), Type: "object", Format: "", ... // 38 identical fields }, "name": { ID: "", Schema: "", Ref: nil, - Description: "Not used. To be removed in later versions.", + Description: "Not used.", Type: "string", Format: "", ... // 38 identical fields }, "secret": { ID: "", Schema: "", Ref: nil, Description: strings.Join({ "T", - "he Secret containing the trust material - only set one of the ot", - "her secret or configMap", + "ruststoreSource refers to a Secret or ConfigMap.", }, ""), Type: "object", Format: "", ... // 38 identical fields }, }, AdditionalProperties: nil, PatternProperties: nil, ... // 13 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.activeDeadlineSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.preference unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.weight unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms.items unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.podAffinityTerm.labelSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.podAffinityTerm.namespaceSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.weight unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution.items.labelSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution.items.namespaceSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.podAffinityTerm.labelSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.podAffinityTerm.namespaceSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution.items.weight unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution.items.labelSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution.items.namespaceSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.env.items.valueFrom.configMapKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.env.items.valueFrom.fieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.env.items.valueFrom.fileKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.env.items.valueFrom.resourceFieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.env.items.valueFrom.resourceFieldRef.divisor pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.env.items.valueFrom.secretKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.envFrom.items.configMapRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.envFrom.items.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.lifecycle.postStart.sleep.seconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.lifecycle.preStop.sleep.seconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.livenessProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.ports.items.containerPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.ports.items.hostPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.readinessProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.resources.limits unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.resources.limits.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.resources.requests unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.resources.requests.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.restartPolicyRules.items.exitCodes.values.items unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.securityContext.runAsGroup unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.securityContext.runAsUser unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.containers.items.startupProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.env.items.valueFrom.configMapKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.env.items.valueFrom.fieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.env.items.valueFrom.fileKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.env.items.valueFrom.resourceFieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.env.items.valueFrom.resourceFieldRef.divisor pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.env.items.valueFrom.secretKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.envFrom.items.configMapRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.envFrom.items.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.lifecycle.postStart.sleep.seconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.lifecycle.preStop.sleep.seconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.livenessProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.ports.items.containerPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.ports.items.hostPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.readinessProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.resources.limits unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.resources.limits.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.resources.requests unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.resources.requests.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.restartPolicyRules.items.exitCodes.values.items unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.securityContext.runAsGroup unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.securityContext.runAsUser unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.ephemeralContainers.items.startupProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.imagePullSecrets.items unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.env.items.valueFrom.configMapKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.env.items.valueFrom.fieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.env.items.valueFrom.fileKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.env.items.valueFrom.resourceFieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.env.items.valueFrom.resourceFieldRef.divisor pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.env.items.valueFrom.secretKeyRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.envFrom.items.configMapRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.envFrom.items.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.lifecycle.postStart.sleep.seconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.lifecycle.preStop.sleep.seconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.livenessProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.ports.items.containerPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.ports.items.hostPort unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.readinessProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.resources.limits unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.resources.limits.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.resources.requests unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.resources.requests.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.restartPolicyRules.items.exitCodes.values.items unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.securityContext.runAsGroup unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.securityContext.runAsUser unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.failureThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.grpc.port unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.initialDelaySeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.periodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.successThreshold unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.initContainers.items.startupProbe.timeoutSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.nodeSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.overhead unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.overhead.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.priority unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.resources.limits unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.resources.limits.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.resources.requests unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.resources.requests.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.securityContext.fsGroup unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.securityContext.runAsGroup unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.securityContext.runAsUser unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.securityContext.supplementalGroups.items unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.terminationGracePeriodSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.tolerations.items.tolerationSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.topologySpreadConstraints.items.labelSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.topologySpreadConstraints.items.maxSkew unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.topologySpreadConstraints.items.minDomains unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.awsElasticBlockStore.partition unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.cephfs.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.cinder.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.configMap unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.configMap.defaultMode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.configMap.items.items.mode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.csi.nodePublishSecretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.downwardAPI.defaultMode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.downwardAPI.items.items.fieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.downwardAPI.items.items.mode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.downwardAPI.items.items.resourceFieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.downwardAPI.items.items.resourceFieldRef.divisor pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.emptyDir.sizeLimit pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.spec.dataSource unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.spec.resources.limits unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.spec.resources.limits.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.spec.resources.requests unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 27 identical fields Not: nil, Properties: nil, AdditionalProperties: &v1.JSONSchemaPropsOrBool{ Allows: true, Schema: &v1.JSONSchemaProps{ ... // 12 identical fields MaxLength: nil, MinLength: nil, - Pattern: "", + Pattern: `^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`, MaxItems: nil, MinItems: nil, ... // 27 identical fields }, }, PatternProperties: nil, Dependencies: nil, ... // 12 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.spec.resources.requests.additionalProperties pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.ephemeral.volumeClaimTemplate.spec.selector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.fc.lun unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.flexVolume.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.gcePersistentDisk.partition unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.iscsi.lun unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.iscsi.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.defaultMode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.clusterTrustBundle.labelSelector unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.configMap unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.configMap.items.items.mode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.downwardAPI.items.items.fieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.downwardAPI.items.items.mode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.downwardAPI.items.items.resourceFieldRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.downwardAPI.items.items.resourceFieldRef.divisor pattern: pattern added : "" -> "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.podCertificate.maxExpirationSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.secret unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.secret.items.items.mode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.projected.sources.items.serviceAccountToken.expirationSeconds unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.rbd.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.scaleIO.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.secret.defaultMode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.secret.items.items.mode unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.spec.unsupported.podTemplate.spec.volumes.items.storageos.secretRef unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 40 identical fields XListMapKeys: nil, XListType: nil, - XMapType: nil, + XMapType: &"atomic", XValidations: nil, } 
+keycloaks v2beta1 ^.spec.update unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, - XValidations: v1.ValidationRules{ - { - Rule: "self.strategy != 'Explicit' || has(self.revision)", - Message: "The 'revision' field is required when 'Explicit' strategy is used", - }, - }, + XValidations: nil, } 
+keycloaks v2beta1 ^.spec.update.strategy enum: allowed enum values removed : ["Auto" "Explicit"]
+keycloaks v2beta1 ^.status.conditions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaks v2beta1 ^.status.conditions.items required: new required fields: [status type]
+keycloaks v2beta1 ^.status.conditions.items.lastTransitionTime unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "date-time", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.status.conditions.items.observedGeneration unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.status.conditions.items.status enum: enum constraint added when there was none previously : ["False" "True" "Unknown"]
+keycloaks v2beta1 ^.status.instances unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int32", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaks v2beta1 ^.status.observedGeneration unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaksamlclients only official: v2alpha1.^.spec.client.createdTimestamp
+keycloaksamlclients only official: v2alpha1.^.spec.client.updatedTimestamp
+keycloaksamlclients only official: v2alpha1.^.status.hash
+keycloaksamlclients only ours: v2alpha1.^.apiVersion
+keycloaksamlclients only ours: v2alpha1.^.kind
+keycloaksamlclients only ours: v2alpha1.^.metadata
+keycloaksamlclients v2alpha1 ^ unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, - XValidations: nil, + XValidations: v1.ValidationRules{ + { + Rule: "!(self.metadata.name in ['account', 'account-console', 'admin-cl"..., + Message: "metadata.name is the ID of a client built into Keycloak", + }, + }, } 
+keycloaksamlclients v2alpha1 ^.spec.keycloakCRName minLength: minimum constraint added when there was none previously : 1
+keycloaksamlclients v2alpha1 ^.spec.keycloakCRName unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, XValidations: v1.ValidationRules{ { Rule: "self == oldSelf", - Message: "keycloakCrName is immutable", + Message: "keycloakCRName is immutable", MessageExpression: "", Reason: nil, ... // 2 identical fields }, }, } 
+keycloaksamlclients v2alpha1 ^.spec.realm maxLength: maximum constraint added when there was none previously : 255
+keycloaksamlclients v2alpha1 ^.spec.realm minLength: minimum constraint added when there was none previously : 1
+keycloaksamlclients v2alpha1 ^.spec.realm unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 41 identical fields XListType: nil, XMapType: nil, XValidations: v1.ValidationRules{ {Rule: "self == oldSelf", Message: "realm is immutable"}, + {Rule: "self.matches('^[ -~]*$')", Message: "realm must be printable ASCII"}, + {Rule: "!self.matches('(?i)^master *$')", Message: "realm master is not allowed"}, + {Rule: "self != '.' && self != '..'", Message: "realm cannot be . or .."}, }, } 
+keycloaksamlclients v2alpha1 ^.status.conditions unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 39 identical fields XIntOrString: false, XListMapKeys: nil, - XListType: nil, + XListType: &"atomic", XMapType: nil, XValidations: nil, } 
+keycloaksamlclients v2alpha1 ^.status.conditions.items required: new required fields: [status type]
+keycloaksamlclients v2alpha1 ^.status.conditions.items.lastTransitionTime unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "date-time", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaksamlclients v2alpha1 ^.status.conditions.items.observedGeneration unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 
+keycloaksamlclients v2alpha1 ^.status.conditions.items.status enum: enum constraint added when there was none previously : ["False" "True" "Unknown"]
+keycloaksamlclients v2alpha1 ^.status.observedGeneration unhandled: unhandled changes found : &v1.JSONSchemaProps{ ... // 3 identical fields Description: "", Type: "", - Format: "", + Format: "int64", Title: "", Default: nil, ... // 36 identical fields } 

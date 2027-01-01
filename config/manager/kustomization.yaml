@@ -1,2 +1,7 @@
 resources:
 - manager.yaml
+# The published image of this version. A release changes the tag here and runs "make build-installer".
+images:
+- name: controller
+  newName: ghcr.io/wojciech12/gopher-key-operator
+  newTag: 0.1.0

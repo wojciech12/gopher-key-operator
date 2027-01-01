@@ -12,3 +12,6 @@
 # Re-include Go module files
 !go.mod
 !go.sum
+
+# The project's licence, which the image carries
+!LICENSE
