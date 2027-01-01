@@ -48,6 +48,7 @@ Role k8s.keycloak.org/keycloaksamlclients/finalizers: update
 Role k8s.keycloak.org/keycloaksamlclients/status: patch
 Role networking.k8s.io/ingresses: create delete get list patch watch
 Role networking.k8s.io/networkpolicies: create delete get list patch watch
+Role policy/poddisruptionbudgets: create delete get list patch watch
 `
 
 // The install manifest of a version gives its operator the decided rights and no other.

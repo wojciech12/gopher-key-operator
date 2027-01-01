@@ -37,6 +37,18 @@ cosign verify --certificate-identity "$identity" \
 Each platform's image carries an SPDX SBOM as an attestation: run `cosign verify-attestation --type spdxjson` with
 the same options on that image's digest.
 
+## Draining nodes
+
+The operator gives each `Keycloak` a `PodDisruptionBudget` named `<keycloak name>-disruption-budget`, which the
+official operator does not do. While servers are ready, `kubectl drain` and other evictions take one at a time.
+
+* A single server can still be drained, and is down until its new pod is ready.
+* A server that is not ready can always be evicted, so broken servers do not block a drain.
+* To set other limits, make your own `PodDisruptionBudget` for the pods. The operator then removes its own, since
+  Kubernetes refuses every eviction of a pod that two budgets cover. A paused `Keycloak` is left alone, so unpause
+  it for that.
+* Scaling, and the stop of all servers before an image or cache change, are not evictions and are not limited.
+
 ## Importing a realm
 
 A `KeycloakRealmImport` imports one realm into a `Keycloak` in the same namespace, once, when that server first

@@ -29,14 +29,17 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 
 	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
+	"github.com/wojciech12/gopher-key-operator/internal/builders"
 )
 
 var namespaces atomic.Int64
@@ -117,13 +120,14 @@ var _ = Describe("Keycloak Controller", func() {
 	It("owns every object it creates", func() {
 		pass()
 		for name, obj := range map[string]client.Object{
-			"keycloak-sample":                 &appsv1.StatefulSet{},
-			"keycloak-sample-service":         &corev1.Service{},
-			"keycloak-sample-discovery":       &corev1.Service{},
-			"keycloak-sample-ingress":         &networkingv1.Ingress{},
-			"keycloak-sample-network-policy":  &networkingv1.NetworkPolicy{},
-			"keycloak-sample-initial-admin":   &corev1.Secret{},
-			"keycloak-sample-secret-hash-key": &corev1.Secret{},
+			"keycloak-sample":                   &appsv1.StatefulSet{},
+			"keycloak-sample-service":           &corev1.Service{},
+			"keycloak-sample-discovery":         &corev1.Service{},
+			"keycloak-sample-ingress":           &networkingv1.Ingress{},
+			"keycloak-sample-network-policy":    &networkingv1.NetworkPolicy{},
+			"keycloak-sample-disruption-budget": &policyv1.PodDisruptionBudget{},
+			"keycloak-sample-initial-admin":     &corev1.Secret{},
+			"keycloak-sample-secret-hash-key":   &corev1.Secret{},
 		} {
 			Expect(get(name, obj)).To(Succeed(), name)
 			Expect(metav1.IsControlledBy(obj, kc)).To(BeTrue(), name)
@@ -148,6 +152,55 @@ var _ = Describe("Keycloak Controller", func() {
 		update(func() { kc.Spec.NetworkPolicy = &v2beta1.NetworkPolicySpec{Enabled: new(false)} })
 		pass()
 		Expect(apierrors.IsNotFound(get("keycloak-sample-network-policy", &networkingv1.NetworkPolicy{}))).To(BeTrue())
+	})
+
+	It("lets one server at a time be evicted, and a broken one always", func() {
+		pass()
+		budget := &policyv1.PodDisruptionBudget{}
+		Expect(get("keycloak-sample-disruption-budget", budget)).To(Succeed())
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		Expect(budget.Spec).To(Equal(policyv1.PodDisruptionBudgetSpec{
+			MaxUnavailable:             new(intstr.FromInt32(1)),
+			Selector:                   sts.Spec.Selector,
+			UnhealthyPodEvictionPolicy: new(policyv1.AlwaysAllow),
+		}))
+	})
+
+	// Kubernetes refuses every eviction of a pod that two budgets cover.
+	It("makes no disruption budget while someone else's covers a server", func() {
+		theirs := func(name string, selector map[string]string) *policyv1.PodDisruptionBudget {
+			budget := &policyv1.PodDisruptionBudget{Name: name, Namespace: namespace,
+				Spec: policyv1.PodDisruptionBudgetSpec{MinAvailable: new(intstr.FromInt32(1)),
+					Selector: &metav1.LabelSelector{MatchLabels: selector}}}
+			Expect(k8sClient.Create(ctx, budget)).To(Succeed())
+			return budget
+		}
+		ours := func() error { return get("keycloak-sample-disruption-budget", &policyv1.PodDisruptionBudget{}) }
+		theirs("other-pods", map[string]string{"app": "other"})
+		pass()
+		Expect(ours()).To(Succeed())
+
+		// It covers the pods of the template, and replaces ours.
+		all := theirs("all-keycloaks", map[string]string{"app": "keycloak"})
+		pass()
+		Expect(apierrors.IsNotFound(ours())).To(BeTrue())
+		Expect(get("all-keycloaks", all)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, all)).To(Succeed())
+		pass()
+		Expect(ours()).To(Succeed())
+
+		// A pod carries labels that its template does not.
+		const podName = "statefulset.kubernetes.io/pod-name"
+		theirs("first-server", map[string]string{podName: "keycloak-sample-0"})
+		pass()
+		Expect(ours()).To(Succeed())
+		labels := builders.InstanceLabels(kc)
+		labels[podName] = "keycloak-sample-0"
+		Expect(k8sClient.Create(ctx, &corev1.Pod{Name: "keycloak-sample-0", Namespace: namespace, Labels: labels,
+			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "keycloak", Image: "keycloak"}}}})).To(Succeed())
+		pass()
+		Expect(apierrors.IsNotFound(ours())).To(BeTrue())
 	})
 
 	It("leaves a switched-off Ingress that someone else made", func() {

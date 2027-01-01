@@ -36,6 +36,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -347,8 +348,9 @@ func (f *flaky) Delete(ctx context.Context, obj client.Object, opts ...client.De
 func (f *flaky) Apply(ctx context.Context, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
 	return f.write(func() error {
 		err := f.Client.Apply(ctx, obj, opts...)
-		// The StatefulSet is the first object a pass applies.
-		f.applied = f.applied || err == nil
+		if u, ok := obj.(interface{ GetKind() string }); ok && u.GetKind() == "StatefulSet" {
+			f.applied = f.applied || err == nil
+		}
 		return err
 	})
 }
@@ -370,9 +372,9 @@ func (s flakyStatus) Update(ctx context.Context, obj client.Object, opts ...clie
 // failingPass runs a pass in which the request of a drawn number fails, if it
 // makes that many. Such a pass must end in an error, to be tried again.
 func (c *cluster) failingPass() *flaky {
-	// The longest pass makes about 30 requests. The first reads the Keycloak,
+	// The longest pass makes about 33 requests. The first reads the Keycloak,
 	// and without it there is no status to write.
-	n := hegel.Draw(c.ht, hegel.Integers(1, 32))
+	n := hegel.Draw(c.ht, hegel.Integers(1, 35))
 	f := &flaky{Client: k8sClient, left: n, after: hegel.Draw(c.ht, hegel.Booleans()), reports: n > 1}
 	r := *c.reconciler
 	r.Client = f
@@ -412,6 +414,7 @@ func (c *cluster) children() map[string]client.Object {
 		"discovery":     {c.kc.Name + "-discovery", &corev1.Service{}},
 		"ingress":       {c.kc.Name + "-ingress", &networkingv1.Ingress{}},
 		"networkpolicy": {c.kc.Name + "-network-policy", &networkingv1.NetworkPolicy{}},
+		"budget":        {c.kc.Name + "-disruption-budget", &policyv1.PodDisruptionBudget{}},
 		adminChild:      {c.kc.Name + "-initial-admin", &corev1.Secret{}},
 	} {
 		err := k8sClient.Get(context.Background(), c.key(child.name), child.obj)

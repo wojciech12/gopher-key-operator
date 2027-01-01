@@ -32,16 +32,21 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	policyv1 "k8s.io/api/policy/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlcontroller "sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
 	"github.com/wojciech12/gopher-key-operator/internal/builders"
@@ -84,6 +89,7 @@ type KeycloakReconciler struct {
 // +kubebuilder:rbac:groups=apps,namespace=gopher-key-operator-system,resources=statefulsets,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=services,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups=networking.k8s.io,namespace=gopher-key-operator-system,resources=ingresses;networkpolicies,verbs=get;list;watch;create;patch;delete
+// +kubebuilder:rbac:groups=policy,namespace=gopher-key-operator-system,resources=poddisruptionbudgets,verbs=get;list;watch;create;patch;delete
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=secrets,verbs=get;create
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=configmaps,verbs=get
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=pods,verbs=list
@@ -196,6 +202,15 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		hold(desired)
 	}
 	mark(desired)
+
+	// Before the StatefulSet, so that its servers are never without one.
+	podLabels := []labels.Set{desired.Spec.Template.Labels}
+	for _, pod := range pods.Items {
+		podLabels = append(podLabels, pod.Labels)
+	}
+	if err := r.ensureDisruptionBudget(ctx, kc, podLabels); err != nil {
+		return seen, err
+	}
 
 	applied, err := r.serverSideApply(ctx, kc, desired)
 	if err != nil {
@@ -515,6 +530,9 @@ func (r *KeycloakReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.Service{}).
 		Owns(&networkingv1.Ingress{}).
 		Owns(&networkingv1.NetworkPolicy{}).
+		// Its own and anyone else's. A change of a budget's status is left out.
+		Watches(&policyv1.PodDisruptionBudget{}, handler.EnqueueRequestsFromMapFunc(r.keycloaksBeside),
+			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Named("keycloak").
 		WithOptions(ctrlcontroller.Options{RateLimiter: retryLimiter()}).
 		Complete(r)
