@@ -44,6 +44,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/wojciech12/gopher-key-operator/api/v2beta1"
+	"github.com/wojciech12/gopher-key-operator/internal/builders"
 )
 
 const cases = 1000
@@ -241,6 +242,13 @@ func newCluster(ht hegel.TestCase, namespace string) *cluster {
 		kc:         &v2beta1.Keycloak{Name: fmt.Sprintf("kc-%d", n), Namespace: namespace},
 		prefix:     fmt.Sprintf("s%d-", n),
 	}
+}
+
+// end deletes the case's disruption budget. Every pass lists the budgets of the
+// namespace the cases share, so those left behind would slow each later case.
+func (c *cluster) end() {
+	err := k8sClient.Delete(context.Background(), builders.DisruptionBudget(c.kc))
+	c.must(client.IgnoreNotFound(err))
 }
 
 func (c *cluster) must(err error) {
@@ -560,6 +568,7 @@ func TestPropertyIdempotence(t *testing.T) {
 	namespace := testNamespace(t)
 	hegel.Test(t, func(ht *hegel.T) {
 		c := newCluster(ht, namespace)
+		defer c.end()
 		spec, objects := drawSpec(ht, c.prefix)
 		c.kc.Spec = spec
 		absent := drawAbsent(ht, objects)
@@ -668,6 +677,7 @@ func TestPropertySecretRotation(t *testing.T) {
 	namespace := testNamespace(t)
 	hegel.Test(t, func(ht *hegel.T) {
 		c := newCluster(ht, namespace)
+		defer c.end()
 		spec, objects := drawSpec(ht, c.prefix)
 		c.kc.Spec = spec
 		bystanders := []referencedObject{{name: c.prefix + "bystander"}, {configMap: true, name: c.prefix + "bystander"}}
@@ -719,6 +729,7 @@ func TestPropertyPause(t *testing.T) {
 	namespace := testNamespace(t)
 	hegel.Test(t, func(ht *hegel.T) {
 		c := newCluster(ht, namespace)
+		defer c.end()
 		spec, objects := drawSpec(ht, c.prefix)
 		c.kc.Spec = spec
 		c.createObjects(objects)
@@ -1081,6 +1092,7 @@ func TestPropertyStatefulSequences(t *testing.T) {
 	namespace := testNamespace(t)
 	hegel.Test(t, func(ht *hegel.T) {
 		c := newCluster(ht, namespace)
+		defer c.end()
 		m := &keycloakMachine{c: c, instances: 1, hostname: "a.example.com", image: imageOne,
 			password: firstPassword, hashes: map[string]string{}}
 		c.createObjects([]referencedObject{{name: c.prefix + "db"}})
@@ -1518,6 +1530,7 @@ func TestPropertyNoMixedPods(t *testing.T) {
 	namespace := testNamespace(t)
 	hegel.Test(t, func(ht *hegel.T) {
 		c := newCluster(ht, namespace)
+		defer c.end()
 		m := &mixMachine{c: c, want: wanted{image: imageOne, instances: 2}, pods: map[string]podSettings{}, ending: map[string]bool{},
 			content: map[string]string{fieldObject: "a", templateObject: "a", sealedObject: "a", secretObject: "a", envFromObject: "a"}}
 		for name := range m.content {
