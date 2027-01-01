@@ -167,8 +167,8 @@ var _ = Describe("KeycloakRealmImport Controller", func() {
 		Expect(mounted().ResourceVersion).To(Equal(secret.ResourceVersion))
 		secrets := &corev1.SecretList{}
 		Expect(k8sClient.List(ctx, secrets, client.InNamespace(namespace))).To(Succeed())
-		// The user's, the admin's and the realm's.
-		Expect(secrets.Items).To(HaveLen(3))
+		// The user's, the admin's, the hash key and the realm's.
+		Expect(secrets.Items).To(HaveLen(4))
 	})
 
 	// A changed cache file stops all pods while the spec stays the same.

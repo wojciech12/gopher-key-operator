@@ -18,8 +18,6 @@ package controller
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -49,7 +47,7 @@ const (
 //
 // It returns "" while a required object or key behind them is missing: the
 // settings are then unknown, not changed. No new pod can start meanwhile.
-func (r *KeycloakReconciler) cacheHash(ctx context.Context, namespace string, pod *corev1.PodSpec) (string, error) {
+func (r *KeycloakReconciler) cacheHash(ctx context.Context, namespace string, key []byte, pod *corev1.PodSpec) (string, error) {
 	server := &pod.Containers[0]
 	variables, missing, err := r.cacheVariables(ctx, namespace, server)
 	if err != nil {
@@ -96,8 +94,7 @@ func (r *KeycloakReconciler) cacheHash(ctx context.Context, namespace string, po
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]), nil
+	return keyedHash(key, b), nil
 }
 
 // cacheVariables returns the values of the container's KC_CACHE variables, and
