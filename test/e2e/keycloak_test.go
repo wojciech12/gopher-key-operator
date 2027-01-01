@@ -247,6 +247,7 @@ func describeKeycloak() {
 			_, _ = kubectl("delete", "service", "theirs", "--ignore-not-found")
 			_, _ = kubectl("delete", "poddisruptionbudget", "theirs", "--ignore-not-found")
 			_, _ = kubectl("delete", "secret", "standin-db", "--ignore-not-found")
+			_, _ = kubectl("delete", "serviceaccount", "standin-account", "--ignore-not-found")
 		})
 
 		It("reports a missing Secret and notices it once created", func() {
@@ -395,6 +396,23 @@ func describeKeycloak() {
 			nudge()
 			mustKubectl("delete", "poddisruptionbudget", "theirs")
 			Eventually(ours, 20*time.Second).ShouldNot(BeEmpty())
+		})
+
+		// Only a real StatefulSet controller writes the refusal down.
+		It("says why a server pod is refused, until it exists", func() {
+			mustKubectl("patch", "keycloak", standIn, "--type=merge", "-p",
+				`{"spec":{"unsupported":{"podTemplate":{"spec":{"serviceAccountName":"standin-account"}}}}}`)
+			Eventually(func() string { return field("statefulset/standin", "{.spec.template.spec.serviceAccountName}") }).
+				Should(Equal("standin-account"))
+			// A new StatefulSet has every pod to create.
+			mustKubectl("delete", "statefulset", standIn, "--cascade=foreground")
+			Eventually(func() string { return condition("Ready", "message") }, time.Minute).Should(
+				ContainSubstring(`standin-0: FailedCreate: pods "standin-0" is forbidden`))
+
+			mustKubectl("create", "serviceaccount", "standin-account")
+			// The StatefulSet controller tries again ever more rarely.
+			servers = expectServers(newImage, servers, 5*time.Minute)
+			Expect(condition("Ready", "message")).To(BeEmpty())
 		})
 
 		It("leaves a Service that someone else made", func() {

@@ -21,13 +21,15 @@ import (
 const namespace = "gopher-key-operator-system"
 
 // The rights decided for the operator (steps 0 and 3 of the plan): its own namespace only, Secrets
-// without list or watch, pods with list only, no ConfigMaps for the leader election. The two cluster
+// without list or watch, pods with list only, the manager's Events with list only, no ConfigMaps for the leader
+// election. The two cluster
 // rules check who asks for the metrics. A new right is added here on purpose, or not at all.
 const granted = `
 ClusterRole authentication.k8s.io/tokenreviews: create
 ClusterRole authorization.k8s.io/subjectaccessreviews: create
 Role /configmaps: get
 Role /events: create patch
+Role /events: list
 Role /pods: list
 Role /secrets: create get
 Role /services: create get list patch watch

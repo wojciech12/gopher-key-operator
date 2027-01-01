@@ -10538,6 +10538,7 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - events
   - pods
   verbs:
   - list
