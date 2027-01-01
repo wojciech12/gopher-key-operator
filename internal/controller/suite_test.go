@@ -100,6 +100,14 @@ func runWithEnvtest(m *testing.M) int {
 	// The property tests leave thousands of Services behind, more than the
 	// default range has addresses for.
 	testEnv.ControlPlane.GetAPIServer().Configure().Set("service-cluster-ip-range", "10.0.0.0/12")
+	// Kubernetes 1.38 serves every GET from the watch cache by default, and each
+	// GET waits for the cache to catch up with etcd: about 5 to 12 ms per request
+	// in the property tests, against 0.5 ms on 1.37. Turning the gate off makes
+	// GETs read etcd directly, as 1.37 does. Reads return the same objects either
+	// way, so the tests check the same thing. The gate is set only here, on the
+	// test server, and the operator does not depend on it. The gate is not in
+	// 1.37, so this line needs the 1.38 test server that the Makefile pins.
+	testEnv.ControlPlane.GetAPIServer().Configure().Set("feature-gates", "kube:ConsistentGetFromCache=false")
 
 	// cfg is defined in this file globally.
 	var err error
