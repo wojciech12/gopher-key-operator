@@ -39,6 +39,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -81,6 +82,8 @@ type KeycloakReconciler struct {
 	Scheme *runtime.Scheme
 	// ProxyEnv is copied to the server. See builders.StatefulSetInput.
 	ProxyEnv map[string]string
+	// Recorder records the Events; nil records none.
+	Recorder events.EventRecorder
 }
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaks,verbs=get;list;watch
@@ -113,9 +116,14 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		status = observedStatus(kc, seen, metav1.Now())
 	}
 	if !equality.Semantic.DeepEqual(status, kc.Status) {
+		before := kc.Status.Conditions
 		kc.Status = status
-		if statusErr := r.Status().Update(ctx, kc); statusErr != nil && err == nil {
+		statusErr := r.Status().Update(ctx, kc)
+		if statusErr != nil && err == nil {
 			return ctrl.Result{}, statusErr
+		}
+		if statusErr == nil {
+			r.recordChanges(kc, before, status.Conditions)
 		}
 	}
 	if err != nil {
@@ -125,6 +133,19 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{RequeueAfter: retryAfter}, nil
 	}
 	return ctrl.Result{RequeueAfter: rereadAfter}, nil
+}
+
+// recordChanges records what changed from one status of kc to the next.
+func (r *KeycloakReconciler) recordChanges(kc *v2beta1.Keycloak, before, after []v2beta1.KeycloakCondition) {
+	switch was, is := isTrue(before, v2beta1.ConditionReady), isTrue(after, v2beta1.ConditionReady); {
+	case is && !was:
+		record(r.Recorder, kc, eventReady)
+	case was && !is:
+		record(r.Recorder, kc, eventNotReady)
+	}
+	if newProblem(before, after) {
+		record(r.Recorder, kc, eventFailed)
+	}
 }
 
 // observation is what a pass saw, for the status.
@@ -213,6 +234,12 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 		hold(desired)
 	}
 	mark(desired)
+	// After mark: the pods record nothing of it.
+	found := live
+	if err != nil {
+		found = nil
+	}
+	started, finished := trackUpdate(desired, found)
 
 	// Before the StatefulSet, so that its servers are never without one.
 	podLabels := []labels.Set{desired.Spec.Template.Labels}
@@ -226,6 +253,12 @@ func (r *KeycloakReconciler) apply(ctx context.Context, kc *v2beta1.Keycloak) (o
 	applied, err := r.serverSideApply(ctx, kc, desired)
 	if err != nil {
 		return seen, err
+	}
+	if started {
+		record(r.Recorder, kc, eventUpdateStarted)
+	}
+	if finished {
+		record(r.Recorder, kc, eventUpdateFinished)
 	}
 	seen.statefulSet = &appsv1.StatefulSet{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(applied.Object, seen.statefulSet); err != nil {

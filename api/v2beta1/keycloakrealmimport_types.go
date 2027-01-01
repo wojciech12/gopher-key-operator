@@ -66,6 +66,7 @@ type KeycloakRealmImportStatus struct {
 // The Job takes the name, and its pods carry it as a label.
 // +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 63",message="metadata.name must be at most 63 characters"
 // +kubebuilder:printcolumn:name="Done",type=string,JSONPath=`.status.conditions[?(@.type=="Done")].status`
+// +kubebuilder:printcolumn:name="HasErrors",type=string,JSONPath=`.status.conditions[?(@.type=="HasErrors")].status`
 
 // KeycloakRealmImport is the Schema for the keycloakrealmimports API
 type KeycloakRealmImport struct {

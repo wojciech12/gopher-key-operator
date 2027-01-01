@@ -34,6 +34,7 @@ Role /services: create get list patch watch
 Role apps/statefulsets: create get list patch watch
 Role batch/jobs: create get
 Role coordination.k8s.io/leases: create get update
+Role events.k8s.io/events: create patch
 Role k8s.keycloak.org/keycloakoidcclients: get list patch watch
 Role k8s.keycloak.org/keycloakoidcclients/status: patch
 Role k8s.keycloak.org/keycloakrealmimports: get list watch

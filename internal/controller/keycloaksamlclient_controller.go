@@ -22,6 +22,7 @@ import (
 	"errors"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -42,6 +43,8 @@ type KeycloakSAMLClientReconciler struct {
 	Scheme *runtime.Scheme
 	// Dial replaces the network's dialer. Tests set it; nil is the network.
 	Dial dialer
+	// Recorder records the Events; nil records none.
+	Recorder events.EventRecorder
 }
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloaksamlclients,verbs=get;list;watch;patch
@@ -59,7 +62,7 @@ func (r *KeycloakSAMLClientReconciler) SetupWithManager(mgr ctrl.Manager) error 
 }
 
 func (r *KeycloakSAMLClientReconciler) shared() clientReconciler {
-	return clientReconciler{Client: r.Client, kind: samlKind{}, dial: r.Dial}
+	return clientReconciler{Client: r.Client, kind: samlKind{}, dial: r.Dial, recorder: r.Recorder}
 }
 
 type samlKind struct{}

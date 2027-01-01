@@ -32,6 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -91,6 +92,8 @@ type clientReconciler struct {
 	client.Client
 	kind clientKind
 	dial dialer
+	// recorder records the Events; nil records none.
+	recorder events.EventRecorder
 }
 
 // dialer opens the connections to the server.
@@ -223,6 +226,7 @@ func (r clientReconciler) write(ctx context.Context, kc *v2beta1.Keycloak, res v
 		return "", err
 	}
 	uuid = saved
+	record(r.recorder, res, eventClientWritten)
 	if controllerutil.ContainsFinalizer(res, r.kind.finalizer()) &&
 		res.GetAnnotations()[secretVersionAnnotation] == desired.secretVersion {
 		return uuid, nil
@@ -370,9 +374,19 @@ func (r clientReconciler) report(ctx context.Context, res v2alpha1.ClientResourc
 	if equality.Semantic.DeepEqual(status, *res.ClientStatus()) {
 		return nil
 	}
-	before := res.DeepCopyObject().(client.Object)
+	before := res.DeepCopyObject().(v2alpha1.ClientResource)
 	*res.ClientStatus() = status
-	return client.IgnoreNotFound(r.Status().Patch(ctx, res, client.MergeFrom(before)))
+	if err := r.Status().Patch(ctx, res, client.MergeFrom(before)); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if newProblem(before.ClientStatus().Conditions, status.Conditions) {
+		e := eventClientRefused
+		if !res.GetDeletionTimestamp().IsZero() {
+			e = eventClientUndeleted
+		}
+		record(r.recorder, res, e)
+	}
+	return nil
 }
 
 // clientConditions returns HasErrors, on if there is a problem.
