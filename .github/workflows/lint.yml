@@ -1,8 +1,11 @@
 name: Lint
 
 on:
+  # Branches only: a version tag runs these checks through the Publish workflow.
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
 
 permissions: {}
 

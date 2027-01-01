@@ -1,6 +1,41 @@
 # gopher-key-operator
 
-A Kubernetes operator that runs Keycloak servers, written in Go. It is not released yet.
+A Kubernetes operator that runs Keycloak servers, written in Go. It is version 1 of a rewrite of the official
+operator for the settings of Keycloak 26.8.4 that [the plan](keycloak_go_operator_implementation_plan.md) lists,
+and does not replace it on running servers.
+
+## Install
+
+Each version is a [tag](https://github.com/wojciech12/gopher-key-operator/tags) of this repository, with an image for
+amd64 and arm64 machines that the manifest of the tag names.
+
+```sh
+kubectl apply --server-side -f https://raw.githubusercontent.com/wojciech12/gopher-key-operator/<version>/dist/install.yaml
+```
+
+It installs the CRDs and runs the operator in the namespace `gopher-key-operator-system`. The operator watches only
+its own namespace, so create your `Keycloak` there. To update, apply the manifest of the new tag in the same way.
+
+Known limits:
+
+* `KeycloakOIDCClient` and `KeycloakSAMLClient` use Keycloak's Client Admin API v2, which is a preview in Keycloak
+  26.8.4. See [declaring a client](#declaring-a-client).
+* Name the feature with its version, `client-admin-api:v2`, or enable `preview`. The operator does not yet accept
+  `client-admin-api` without a version.
+* Building the image with Podman (`make docker-build CONTAINER_TOOL=podman`) does not work yet; use Docker.
+
+The image carries the licence texts of the libraries compiled into it under `/licenses`. Its signature and SBOMs
+can be checked with [cosign](https://github.com/sigstore/cosign):
+
+```sh
+identity=https://github.com/wojciech12/gopher-key-operator/.github/workflows/publish.yml@refs/tags/<version>
+cosign verify --certificate-identity "$identity" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/wojciech12/gopher-key-operator:<version>
+```
+
+Each platform's image carries an SPDX SBOM as an attestation: run `cosign verify-attestation --type spdxjson` with
+the same options on that image's digest.
 
 ## Importing a realm
 
@@ -82,3 +117,25 @@ An operator from before the Secret `<keycloak name>-secret-hash-key` put plain S
 StatefulSet and its pods, where anyone who may read those could test guesses of a weak password. The update replaces
 them: each Keycloak stops all its pods once, and starts them again when they are gone. Old hashes stay in the
 StatefulSet's ControllerRevisions and in import Jobs, so change passwords that can be guessed.
+
+## Publish a version
+
+1. Set `newTag` in [`config/manager/kustomization.yaml`](config/manager/kustomization.yaml), run
+   `make build-installer`, and merge that to `main`. Merging publishes nothing.
+2. Push a tag with the same version: `git fetch && git tag 0.1.0 origin/main && git push origin 0.1.0`. The `Publish`
+   workflow runs the checks, then builds, signs and publishes the image. A tag that does not match the manifest
+   publishes nothing.
+
+## Move to a new Keycloak release
+
+A separate change, made on purpose:
+
+1. Run `hack/release/crd-check.sh <release>`. It compares our CRDs with the official ones of that release, with
+   `crdify`, and fails on a difference that [`crd-differences.txt`](hack/release/crd-differences.txt) does not
+   record. Settle each one, then run it with `--update`.
+2. [Record the official output](internal/builders/testdata/official/README.md) of the new release.
+3. Move the pin.
+
+## Licence
+
+[Apache 2.0](LICENSE).

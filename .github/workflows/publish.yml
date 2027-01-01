@@ -1,0 +1,77 @@
+name: Publish
+
+# Pushing a version tag, such as 0.1.0, publishes the image of that version. Nothing else does.
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
+  lint:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lint.yml
+
+  e2e:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test-e2e.yml
+
+  rehearsal:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-rehearsal.yml
+
+  publish:
+    needs: [test, lint, e2e, rehearsal]
+    permissions:
+      contents: read
+      packages: write
+      # For the keyless signature.
+      id-token: write
+    name: Publish the image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the install manifest names the tag's version
+        run: |
+          grep -qx " *image: ghcr.io/$GITHUB_REPOSITORY:$GITHUB_REF_NAME" dist/install.yaml
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install cosign and syft
+        run: |
+          hack/release/install-tools.sh "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools" >>"$GITHUB_PATH"
+
+      - name: Sign in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+
+      - name: Publish the image
+        id: publish
+        run: |
+          docker buildx create --driver docker-container --use
+          hack/release/publish.sh "ghcr.io/$GITHUB_REPOSITORY:$GITHUB_REF_NAME"
+
+      - name: Verify the signature
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          cosign verify --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "ghcr.io/$GITHUB_REPOSITORY@$DIGEST"

@@ -1,8 +1,11 @@
 name: Tests
 
 on:
+  # Branches only: a version tag runs these checks through the Publish workflow.
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
 
 permissions: {}
 
@@ -24,9 +27,9 @@ jobs:
           go-version-file: go.mod
 
       - name: Build
-        run: make build
+        run: make build build-installer
 
-      # make build regenerates the CRD, the Role and the DeepCopy code.
+      # These regenerate the CRDs, the Role, the DeepCopy code and dist/install.yaml.
       - name: Check that the generated files are committed
         run: |
           git status --porcelain
@@ -37,3 +40,25 @@ jobs:
         run: |
           go mod tidy
           make test
+
+      - name: Check the CRDs against the official ones of the pinned Keycloak release
+        run: hack/release/crd-check.sh
+
+  govulncheck:
+    permissions:
+      contents: read
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Run govulncheck
+        run: CGO_ENABLED=0 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
