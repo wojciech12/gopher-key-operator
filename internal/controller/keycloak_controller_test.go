@@ -177,12 +177,12 @@ var _ = Describe("Keycloak Controller", func() {
 			return budget
 		}
 		ours := func() error { return get("keycloak-sample-disruption-budget", &policyv1.PodDisruptionBudget{}) }
-		theirs("other-pods", map[string]string{"app": "other"})
+		theirs("other-pods", map[string]string{"tier": "frontend"})
 		pass()
 		Expect(ours()).To(Succeed())
 
 		// It covers the pods of the template, and replaces ours.
-		all := theirs("all-keycloaks", map[string]string{"app": "keycloak"})
+		all := theirs("all-keycloaks", map[string]string{managedByLabel: builders.InstanceLabels(kc)[managedByLabel]})
 		pass()
 		Expect(apierrors.IsNotFound(ours())).To(BeTrue())
 		Expect(get("all-keycloaks", all)).To(Succeed())
@@ -191,14 +191,14 @@ var _ = Describe("Keycloak Controller", func() {
 		Expect(ours()).To(Succeed())
 
 		// A pod carries labels that its template does not.
-		const podName = "statefulset.kubernetes.io/pod-name"
-		theirs("first-server", map[string]string{podName: "keycloak-sample-0"})
+		const podName, first = "statefulset.kubernetes.io/pod-name", "keycloak-sample-0"
+		theirs("first-server", map[string]string{podName: first})
 		pass()
 		Expect(ours()).To(Succeed())
 		labels := builders.InstanceLabels(kc)
-		labels[podName] = "keycloak-sample-0"
-		Expect(k8sClient.Create(ctx, &corev1.Pod{Name: "keycloak-sample-0", Namespace: namespace, Labels: labels,
-			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "keycloak", Image: "keycloak"}}}})).To(Succeed())
+		labels[podName] = first
+		Expect(k8sClient.Create(ctx, &corev1.Pod{Name: first, Namespace: namespace, Labels: labels,
+			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "c", Image: "c"}}}})).To(Succeed())
 		pass()
 		Expect(apierrors.IsNotFound(ours())).To(BeTrue())
 	})
