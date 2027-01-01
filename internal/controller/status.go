@@ -155,6 +155,9 @@ func observedStatus(kc *v2beta1.Keycloak, seen observation, now metav1.Time) v2b
 	} else if isRolling(sts) {
 		rep.rolling = append(rep.rolling, "Rolling out deployment update")
 	}
+	if seen.unread != nil {
+		rep.errors = append(rep.errors, seen.unread.Error())
+	}
 	if len(seen.missingConfigMaps) > 0 {
 		rep.warn("The following ConfigMaps are missing: %s", strings.Join(seen.missingConfigMaps, ", "))
 	}

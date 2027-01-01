@@ -553,16 +553,20 @@ var _ = Describe("Keycloak Controller", func() {
 		pass()
 		Expect(*condition("Ready").Message).To(Equal("Waiting for more replicas\n" + why(1)))
 
-		// A failed read costs the reason only, not the status.
-		r.Client = withoutEvents{k8sClient}
+		// A failed read costs the reason only: Ready still follows the pods.
 		play(sts, sts.Generation, 2, 2)
 		pass()
 		Expect(condition("Ready").Status).To(Equal(metav1.ConditionTrue))
 		play(sts, sts.Generation, 1, 1)
-		pass()
+		r.Client = withoutEvents{k8sClient}
+		_, err := reconcileKeycloak(r, kc)
+		unread := "could not list the Events of StatefulSet keycloak-sample: refused"
+		Expect(err).To(MatchError(unread))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(kc), kc)).To(Succeed())
 		Expect(condition("Ready").Status).To(Equal(metav1.ConditionFalse))
-		Expect(*condition("Ready").Message).To(Equal(
-			"Waiting for more replicas\ncould not list the Events of StatefulSet keycloak-sample: refused"))
+		Expect(*condition("Ready").Message).To(Equal("Waiting for more replicas"))
+		Expect(condition("HasErrors").Status).To(Equal(metav1.ConditionTrue))
+		Expect(*condition("HasErrors").Message).To(HavePrefix(unread))
 	})
 
 	// Plan step 4: an image change stops all old pods before the first new pod

@@ -35,9 +35,9 @@ import (
 //
 // Events stay for a while after the pod was created after all, so only a pod
 // that is missing is asked about, and only its newest attempt counts. The
-// reason is an addition to the status: Events that cannot be listed are named
-// in its place, and do not fail the pass.
-func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulSet, pods []corev1.Pod) []string {
+// reason is an addition to the status: an error here leaves the rest of what
+// the pass saw to be reported.
+func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulSet, pods []corev1.Pod) ([]string, error) {
 	missing := map[string]bool{}
 	if sts.Spec.Replicas != nil {
 		for i := range *sts.Spec.Replicas {
@@ -48,13 +48,13 @@ func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulS
 		delete(missing, pod.Name)
 	}
 	if len(missing) == 0 {
-		return nil
+		return nil, nil
 	}
 	events := &corev1.EventList{}
 	// The UID leaves out an earlier StatefulSet of the same name.
 	if err := r.List(ctx, events, client.InNamespace(sts.Namespace),
 		client.MatchingFields{"involvedObject.uid": string(sts.UID)}); err != nil {
-		return []string{fmt.Sprintf("could not list the Events of StatefulSet %s: %v", sts.Name, err)}
+		return nil, fmt.Errorf("could not list the Events of StatefulSet %s: %w", sts.Name, err)
 	}
 
 	// An empty refusal is an attempt that succeeded.
@@ -90,5 +90,5 @@ func (r *KeycloakReconciler) refusals(ctx context.Context, sts *appsv1.StatefulS
 		}
 	}
 	slices.Sort(refusals)
-	return refusals
+	return refusals, nil
 }
