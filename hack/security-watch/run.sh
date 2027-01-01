@@ -25,9 +25,11 @@ docker build -q -t security-watch:main .
 trivy image -q --scanners vuln --format json -o "$work/main.json" security-watch:main
 scans=(-scan "main=$work/main.json")
 
-# The newest version tag is the newest published image.
-version=$(gh api --paginate "repos/$repository/tags?per_page=100" --jq '.[].name' |
-  grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+# The registry says what is published: a git tag whose publishing failed has no image. The Publish
+# workflow tags an image with its version only after every check. The images are public.
+token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repository:pull" | jq -er .token)
+version=$(curl -fsS -H "Authorization: Bearer $token" "https://ghcr.io/v2/$repository/tags/list?n=1000" |
+  jq -r '.tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
 for arch in amd64 arm64; do
   trivy image -q --scanners vuln --format json -o "$work/$arch.json" \
     --image-src remote --platform "linux/$arch" "ghcr.io/$repository:$version"

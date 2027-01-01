@@ -1,10 +1,11 @@
 // Command security-watch decides what the daily check reports. It reads what run.sh collected and
 // prints the title of an issue on the first line and its body after it, or nothing when no finding
-// is new. A finding is new when no earlier issue carries its marker.
+// is new. A finding is new when no earlier issue names it.
 package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,10 +18,9 @@ import (
 	"strings"
 )
 
-// finding is one line of an issue. Its key marks it there, so that it is reported once.
-type finding struct{ key, text string }
-
-const marker = "<!-- watch:%s -->"
+// finding is one line of an issue. The line starts with its key, by which a later run finds it there
+// and reports it only once.
+type finding struct{ key, fixed string }
 
 func main() {
 	var in inputs
@@ -78,9 +78,15 @@ func (in *inputs) readGovulncheck(file string) error {
 		return err
 	}
 	scanned := false
+	// govulncheck names a vulnerability GO-..., and Trivy by its CVE or else its GHSA name.
+	names := map[string]string{}
 	for messages := json.NewDecoder(bytes.NewReader(data)); ; {
 		var message struct {
-			Config  *struct{} `json:"config"`
+			Config *struct{} `json:"config"`
+			OSV    *struct {
+				ID      string   `json:"id"`
+				Aliases []string `json:"aliases"`
+			} `json:"osv"`
 			Finding *struct {
 				OSV   string `json:"osv"`
 				Fixed string `json:"fixed_version"`
@@ -96,11 +102,20 @@ func (in *inputs) readGovulncheck(file string) error {
 			return err
 		}
 		scanned = scanned || message.Config != nil
+		if osv := message.OSV; osv != nil {
+			for _, prefix := range []string{"CVE-", "GHSA-"} {
+				i := slices.IndexFunc(osv.Aliases, func(a string) bool { return strings.HasPrefix(a, prefix) })
+				if i >= 0 {
+					names[osv.ID] = osv.Aliases[i]
+					break
+				}
+			}
+		}
 		f := message.Finding
 		if f == nil || len(f.Trace) == 0 || f.Trace[0].Function == "" {
 			continue
 		}
-		in.add("main", f.OSV, f.Trace[0].Module, f.Fixed)
+		in.add("main", cmp.Or(names[f.OSV], f.OSV), f.Trace[0].Module, f.Fixed)
 	}
 	if !scanned {
 		return fmt.Errorf("%s holds no govulncheck scan", file)
@@ -145,26 +160,25 @@ func (in *inputs) add(target, id, module, fixed string) {
 	if fixed == "" {
 		fixed = "no release yet"
 	}
-	f := finding{
-		key:  target + ":" + id,
-		text: fmt.Sprintf("%s: %s in `%s`, fixed in %s", target, id, module, fixed),
-	}
+	f := finding{key: fmt.Sprintf("%s: %s in `%s`", target, id, module), fixed: fixed}
 	// govulncheck names a vulnerability once per call, and each platform's image has the same ones.
 	if !slices.ContainsFunc(in.vulnerabilities, func(o finding) bool { return o.key == f.key }) {
 		in.vulnerabilities = append(in.vulnerabilities, f)
 	}
 }
 
-// report returns the issue for the findings that earlier does not mark.
+// report returns the issue for the findings that earlier does not name.
 func (in *inputs) report(pin, earlier string) (title, body string, err error) {
 	pinned, ok := parse(pin)
 	if !ok {
 		return "", "", fmt.Errorf("the pin %q is no release such as 26.8.4", pin)
 	}
-	isNew := func(f finding) bool { return !strings.Contains(earlier, fmt.Sprintf(marker, f.key)) }
+	isNew := func(key string) bool { return !strings.Contains(earlier, key) }
+	// A release is found by the end of its link.
+	releaseKey := func(r string) string { return "/releases/tag/" + r + ")" }
 	var newer []string
 	for _, r := range in.releases {
-		if version, ok := parse(r); ok && slices.Compare(version, pinned) > 0 && isNew(finding{key: "keycloak:" + r}) {
+		if version, ok := parse(r); ok && slices.Compare(version, pinned) > 0 && isNew(releaseKey(r)) {
 			newer = append(newer, r)
 		}
 	}
@@ -173,7 +187,7 @@ func (in *inputs) report(pin, earlier string) (title, body string, err error) {
 		y, _ := parse(b)
 		return slices.Compare(y, x)
 	})
-	vulnerable := slices.DeleteFunc(slices.Clone(in.vulnerabilities), func(f finding) bool { return !isNew(f) })
+	vulnerable := slices.DeleteFunc(slices.Clone(in.vulnerabilities), func(f finding) bool { return !isNew(f.key) })
 
 	var titles []string
 	var text strings.Builder
@@ -181,8 +195,7 @@ func (in *inputs) report(pin, earlier string) (title, body string, err error) {
 		titles = append(titles, fmt.Sprintf("Keycloak %s is newer than the pinned %s", newer[0], pin))
 		text.WriteString("## Keycloak releases newer than the pin\n\n")
 		for _, r := range newer {
-			fmt.Fprintf(&text, "* [%s](https://github.com/keycloak/keycloak/releases/tag/%s) "+marker+"\n",
-				r, r, "keycloak:"+r)
+			fmt.Fprintf(&text, "* [%s](https://github.com/keycloak/keycloak%s\n", r, releaseKey(r))
 		}
 		text.WriteString("\nThe pin has not moved. See \"Move to a new Keycloak release\" in the README.\n\n")
 	}
@@ -190,7 +203,7 @@ func (in *inputs) report(pin, earlier string) (title, body string, err error) {
 		titles = append(titles, fmt.Sprintf("known vulnerabilities: %d", len(vulnerable)))
 		text.WriteString("## Known vulnerabilities\n\n")
 		for _, f := range vulnerable {
-			fmt.Fprintf(&text, "* %s "+marker+"\n", f.text, f.key)
+			fmt.Fprintf(&text, "* %s, fixed in %s\n", f.key, f.fixed)
 		}
 		text.WriteString("\nA published image never changes: fixing it takes a new version.\n")
 	}

@@ -1,6 +1,8 @@
 # Build the manager binary
 # Override BASE_IMAGE to build from another registry, e.g. docker.io/library/golang:1.27.5
-ARG BASE_IMAGE=golang:1.27.5
+ARG BASE_IMAGE=toolchain
+# Dependabot updates the Go release in a FROM line, not in an ARG, so the default has a stage of its own.
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS toolchain
 # The build runs on the machine's own platform and cross-compiles, so no platform is emulated.
 FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS builder
 ARG TARGETOS
