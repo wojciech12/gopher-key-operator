@@ -372,9 +372,9 @@ func (s flakyStatus) Update(ctx context.Context, obj client.Object, opts ...clie
 // failingPass runs a pass in which the request of a drawn number fails, if it
 // makes that many. Such a pass must end in an error, to be tried again.
 func (c *cluster) failingPass() *flaky {
-	// The longest pass makes about 33 requests. The first reads the Keycloak,
+	// The longest pass makes about 42 requests. The first reads the Keycloak,
 	// and without it there is no status to write.
-	n := hegel.Draw(c.ht, hegel.Integers(1, 35))
+	n := hegel.Draw(c.ht, hegel.Integers(1, 45))
 	f := &flaky{Client: k8sClient, left: n, after: hegel.Draw(c.ht, hegel.Booleans()), reports: n > 1}
 	r := *c.reconciler
 	r.Client = f
