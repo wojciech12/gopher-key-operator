@@ -98,13 +98,18 @@ type KeycloakReconciler struct {
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=pods,verbs=list
 
 // Reconcile brings the objects a Keycloak asks for up to date and reports on
-// them in its status. A paused Keycloak is left alone, status included.
+// them in its status and metrics. A paused Keycloak is left alone, status
+// included, and has no metrics: nothing would bring them up to date.
 func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	kc := &v2beta1.Keycloak{}
 	if err := r.Get(ctx, req.NamespacedName, kc); err != nil {
+		if apierrors.IsNotFound(err) {
+			forgetMetrics(req.NamespacedName)
+		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	if !kc.DeletionTimestamp.IsZero() || strings.EqualFold(kc.Annotations[v2beta1.PauseAnnotation], "true") {
+		forgetMetrics(req.NamespacedName)
 		return ctrl.Result{}, nil
 	}
 
@@ -115,6 +120,7 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	} else {
 		status = observedStatus(kc, seen, metav1.Now())
 	}
+	recordMetrics(kc, status)
 	if !equality.Semantic.DeepEqual(status, kc.Status) {
 		before := kc.Status.Conditions
 		kc.Status = status

@@ -1,11 +1,16 @@
+# The operator, as dist/install.yaml installs it, with metrics that Prometheus
+# collects and alerts on. It needs cert-manager and the Prometheus Operator:
+#   kubectl apply --server-side -k config/prometheus
+# The names are written out, since ../default has added its prefix already.
 resources:
+- ../default
+- certificate.yaml
 - monitor.yaml
+- scrape_binding.yaml
+- rules.yaml
 
-# [PROMETHEUS-WITH-CERTS] The following patch configures the ServiceMonitor in ../prometheus
-# to securely reference certificates created and managed by cert-manager.
-# Additionally, ensure that you uncomment the [METRICS WITH CERTMANAGER] patch under config/default/kustomization.yaml
-# to mount the "metrics-server-cert" secret in the Manager Deployment.
-#patches:
-#  - path: monitor_tls_patch.yaml
-#    target:
-#      kind: ServiceMonitor
+patches:
+- path: manager_certs_patch.yaml
+  target:
+    kind: Deployment
+    name: gopher-key-operator-controller-manager

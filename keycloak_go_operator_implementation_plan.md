@@ -218,7 +218,7 @@ Version 1 leaves out the parts below. The table shows what version 1 uses instea
 
 | Part | Version 1 uses instead | What it lacks |
 |---|---|---|
-| Tracing, custom metrics, dashboards | The metrics and JSON logs Kubebuilder already provides | Trace views, per-step timings, ready-made alerts |
+| Tracing, more metrics, dashboards | The metrics and JSON logs Kubebuilder provides, and readiness, error and replica metrics with alerts | Trace views, per-step timings, Keycloak's own metrics |
 | Live comparison with Java | Recorded official output for about 12 resources, plus property tests on our code | Random combinations compared with Java |
 | Daily upstream check | A check at each Keycloak release (step 6) | Early notice |
 | Helm and OLM | The Kustomize manifests Kubebuilder already provides | Helm installs and an OperatorHub listing |
@@ -226,10 +226,11 @@ Version 1 leaves out the parts below. The table shows what version 1 uses instea
 ### 6.1 Tracing, custom metrics and dashboards
 
 * OpenTelemetry tracing: a root span per reconcile and child spans per resource apply and per secret hash. W3C `traceparent` is propagated on Kubernetes client calls. A `keycloak.org/traceparent` annotation links the reconcile to an external deployment trace. Configure with the standard `OTEL_*` variables. No-op when unset.
-* Custom Prometheus metrics: `keycloak_operator_instance_ready`, `keycloak_operator_replicas`, `keycloak_operator_step_duration_seconds`, `keycloak_operator_ssa_patches_total`, `keycloak_operator_secret_rotations_total`, `keycloak_operator_realm_imports_total`, `keycloak_operator_upstream_spec_drift_info`.
+* Built already: `keycloak_operator_instance_ready`, `keycloak_operator_instance_error`, `keycloak_operator_replicas`, and the overlay `config/prometheus` with a `ServiceMonitor` and alerts.
+* More custom Prometheus metrics: `keycloak_operator_step_duration_seconds`, `keycloak_operator_ssa_patches_total`, `keycloak_operator_secret_rotations_total`, `keycloak_operator_realm_imports_total`, `keycloak_operator_upstream_spec_drift_info`.
 * When a metric's version changes, its old series must be deleted. An upgrade otherwise leaves the old `ready` series at 1.
 * Structured logs carry `trace_id`, `span_id`, `keycloak_cr` and `namespace`.
-* Packaging: a `ServiceMonitor`, Grafana dashboards, PrometheusRule alert templates, and a local OpenTelemetry stack for `kind`.
+* Packaging: Grafana dashboards, and a local OpenTelemetry stack for `kind`.
 * Image size: a manager with both OpenTelemetry exporters is 46 MB, or 15 MB compressed. The step 6 image limit must be measured again when this part lands.
 * Exit: one CR update gives a complete trace from reconcile through secret hash, Service and StatefulSet apply, to API round trips. The Grafana panels fill in.
 

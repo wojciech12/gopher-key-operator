@@ -1,0 +1,29 @@
+# The certificate of the metrics endpoint, which Prometheus checks. Without it
+# the operator makes one of its own that nobody can check.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: gopher-key-operator-selfsigned-issuer
+  namespace: gopher-key-operator-system
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    app.kubernetes.io/name: gopher-key-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: gopher-key-operator-metrics-certs
+  namespace: gopher-key-operator-system
+spec:
+  dnsNames:
+  - gopher-key-operator-controller-manager-metrics-service.gopher-key-operator-system.svc
+  - gopher-key-operator-controller-manager-metrics-service.gopher-key-operator-system.svc.cluster.local
+  issuerRef:
+    kind: Issuer
+    name: gopher-key-operator-selfsigned-issuer
+  secretName: metrics-server-cert

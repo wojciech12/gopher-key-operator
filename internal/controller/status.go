@@ -142,14 +142,10 @@ func observedStatus(kc *v2beta1.Keycloak, seen observation, now metav1.Time) v2b
 	warnPodTemplate(kc, &rep)
 
 	sts := seen.statefulSet
-	instances := int32(1)
-	if kc.Spec.Instances != nil {
-		instances = *kc.Spec.Instances
-	}
 	// A status written for an earlier spec says nothing about this one.
 	if sts.Status.ObservedGeneration < sts.Generation {
 		rep.notReady = append(rep.notReady, "Waiting for deployment status")
-	} else if sts.Status.ReadyReplicas < instances {
+	} else if sts.Status.ReadyReplicas < instances(kc) {
 		rep.notReady = append(rep.notReady, "Waiting for more replicas")
 		rep.notReady = append(rep.notReady, podProblems(seen.pods)...)
 	}
@@ -184,6 +180,14 @@ func observedStatus(kc *v2beta1.Keycloak, seen observation, now metav1.Time) v2b
 		ObservedGeneration: new(kc.Generation),
 		Conditions:         rep.conditions(kc, now),
 	}
+}
+
+// instances returns how many servers the spec asks for.
+func instances(kc *v2beta1.Keycloak) int32 {
+	if kc.Spec.Instances != nil {
+		return *kc.Spec.Instances
+	}
+	return 1
 }
 
 // selector returns the pods' labels in the official operator's order.
