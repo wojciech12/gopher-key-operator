@@ -144,8 +144,10 @@ func condition(kind, value string) string {
 	return field("keycloak/"+standIn, fmt.Sprintf(`{.status.conditions[?(@.type=="%s")].%s}`, kind, value))
 }
 
-func serverPods(g Gomega) []corev1.Pod {
-	output, err := kubectl("get", "pods", "-l", "app.kubernetes.io/instance="+standIn, "-o", "json")
+func serverPods(g Gomega) []corev1.Pod { return podsOf(g, standIn) }
+
+func podsOf(g Gomega, keycloak string) []corev1.Pod {
+	output, err := kubectl("get", "pods", "-l", "app.kubernetes.io/instance="+keycloak, "-o", "json")
 	g.Expect(err).NotTo(HaveOccurred())
 	list := &corev1.PodList{}
 	g.Expect(json.Unmarshal([]byte(output), list)).To(Succeed())

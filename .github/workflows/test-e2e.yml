@@ -40,3 +40,33 @@ jobs:
         run: |
           go mod tidy
           make test-e2e
+
+  real-servers:
+    permissions:
+      contents: read
+    name: Two real servers
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install kind
+        run: |
+          curl -fLo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  kind" | sha256sum --check
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+
+      - name: Test two Keycloak servers on PostgreSQL
+        env:
+          # A file of its own, which hack/kind/setup.sh asks for.
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: make test-e2e-servers
