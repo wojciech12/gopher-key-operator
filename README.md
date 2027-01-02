@@ -61,7 +61,8 @@ those of controller-runtime there are, for each `Keycloak`:
 | `keycloak_operator_replicas` | its servers: `state="desired"` by the spec, `state="ready"` ready |
 
 They repeat the status, so while a pass fails, readiness and ready replicas stay as last seen. A paused `Keycloak` has
-none and raises no alert, and neither does one of zero instances.
+none and raises no alert. One of zero instances counts as ready once a pass succeeds, and still raises alerts when its
+passes keep failing.
 
 The overlay [`config/prometheus`](config/prometheus) installs the operator with a ServiceMonitor that checks the
 certificate, the rights to scrape and three alerts. It is in versions after 0.1.0 and needs
