@@ -51,6 +51,11 @@ func TestE2E(t *testing.T) {
 }
 
 var _ = BeforeSuite(func() {
+	// Another tag keeps runs that share a container engine apart.
+	if image := os.Getenv("E2E_IMG"); image != "" {
+		managerImage = image
+	}
+
 	By("building the manager image")
 	cmd := exec.Command("make", "docker-build", fmt.Sprintf("IMG=%s", managerImage))
 	_, err := utils.Run(cmd)

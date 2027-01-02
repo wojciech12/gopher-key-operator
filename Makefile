@@ -101,7 +101,14 @@ setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
 
 .PHONY: test-e2e
 test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Expected an isolated environment using Kind.
-	KIND="$(KIND)" KIND_CLUSTER=$(KIND_CLUSTER) CONTAINER_TOOL="$(CONTAINER_TOOL)" go test -tags=e2e -timeout 30m ./test/e2e/ -v -ginkgo.v
+	KIND="$(KIND)" KIND_CLUSTER=$(KIND_CLUSTER) CONTAINER_TOOL="$(CONTAINER_TOOL)" go test -tags=e2e -timeout 30m ./test/e2e/ -v -ginkgo.v -ginkgo.label-filter='!real-servers'
+	$(MAKE) cleanup-test-e2e
+
+# hack/kind/setup.sh, which the tests run, needs KUBECONFIG set, so that it
+# never touches a cluster by accident. kind writes the new cluster into it.
+.PHONY: test-e2e-servers
+test-e2e-servers: setup-test-e2e manifests generate fmt vet ## Run the tests with two real Keycloak servers, on a Kind cluster of their own.
+	CERT_MANAGER_INSTALL_SKIP=true KIND="$(KIND)" KIND_CLUSTER=$(KIND_CLUSTER) CONTAINER_TOOL="$(CONTAINER_TOOL)" go test -tags=e2e -timeout 20m ./test/e2e/ -v -ginkgo.v -ginkgo.label-filter=real-servers
 	$(MAKE) cleanup-test-e2e
 
 .PHONY: cleanup-test-e2e
