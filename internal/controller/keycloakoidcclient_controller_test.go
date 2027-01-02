@@ -534,6 +534,29 @@ var _ = Describe("KeycloakOIDCClient Controller", func() {
 		})
 	})
 
+	Context("with an optional HTTP path Secret", func() {
+		BeforeEach(func() {
+			edit = func(kc *v2beta1.Keycloak) {
+				kc.Spec.AdditionalOptions = []v2beta1.ValueOrSecret{{Name: relativePathOption,
+					Secret: &corev1.SecretKeySelector{Name: "absent-path", Key: keyField, Optional: new(true)}}}
+			}
+		})
+
+		DescribeTable("calls the server at the default path", func(secret *corev1.Secret) {
+			if secret != nil {
+				secret.Namespace = rig.namespace
+				Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+			}
+			create()
+			pass()
+			Expect(problem()).To(BeEmpty())
+			Expect(fake.calls).To(ContainElement("PUT /admin/api/apps/clients/v2/web-app"))
+		},
+			Entry("without the Secret", nil),
+			Entry("without the key", &corev1.Secret{Name: "absent-path"}),
+		)
+	})
+
 	Context("with a server that asks for a client certificate", func() {
 		var certPEM, keyPEM []byte
 		BeforeEach(func() {

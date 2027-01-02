@@ -37,7 +37,8 @@ type probeEndpoint struct {
 
 // probeOption returns the value of an option the probes depend on, and whether
 // the Keycloak sets it. The first entry of the name counts, and its value goes
-// before its Secret.
+// before its Secret. An optional Secret that was not passed in leaves the option
+// unset, as it leaves the server's variable; the official operator stops there.
 func probeOption(kc *v2beta1.Keycloak, name string, secrets map[SecretKey]string) (string, bool, error) {
 	for _, o := range kc.Spec.AdditionalOptions {
 		if o.Name != name {
@@ -51,6 +52,9 @@ func probeOption(kc *v2beta1.Keycloak, name string, secrets map[SecretKey]string
 		}
 		value, ok := secrets[SecretKey{Name: o.Secret.Name, Key: o.Secret.Key}]
 		if !ok {
+			if o.Secret.Optional != nil && *o.Secret.Optional {
+				return "", false, nil
+			}
 			return "", false, fmt.Errorf("option %s decides where the probes go, and key %q of Secret %q was not passed in",
 				name, o.Secret.Key, o.Secret.Name)
 		}

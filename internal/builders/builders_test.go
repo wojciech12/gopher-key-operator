@@ -397,7 +397,13 @@ func drawProbeOptions(ht *hegel.T, kc *v2beta1.Keycloak) (map[string]string, Sta
 		case 2:
 			option.Secret = &corev1.SecretKeySelector{Key: name + "-key"}
 			option.Secret.Name = optionsSecret
-			missing = append(missing, name)
+			option.Secret.Optional = optional(ht, drawBool(ht))
+			if o := option.Secret.Optional; o != nil && *o {
+				// The server's variable is unset.
+				delete(values, name)
+			} else {
+				missing = append(missing, name)
+			}
 		case 3:
 			// The value goes before the Secret, which needs no passing in.
 			option.Value = new(values[name])
@@ -416,8 +422,8 @@ func drawProbeOptions(ht *hegel.T, kc *v2beta1.Keycloak) (map[string]string, Sta
 }
 
 // Plan step 2 and the task: the probes go where additionalOptions say, and an
-// option taken from a Secret counts when its value is passed in and is refused
-// with an error that names it when not.
+// option taken from a Secret counts when its value is passed in. When not, it is
+// unset if the Secret is optional, and else refused with an error that names it.
 func TestProbes(t *testing.T) {
 	hegel.Test(t, func(ht *hegel.T) {
 		kc := &v2beta1.Keycloak{}
