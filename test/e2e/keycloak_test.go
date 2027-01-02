@@ -147,7 +147,8 @@ func condition(kind, value string) string {
 func serverPods(g Gomega) []corev1.Pod { return podsOf(g, standIn) }
 
 func podsOf(g Gomega, keycloak string) []corev1.Pod {
-	output, err := kubectl("get", "pods", "-l", "app.kubernetes.io/instance="+keycloak, "-o", "json")
+	// The app label leaves out the pods of a realm import.
+	output, err := kubectl("get", "pods", "-l", "app=keycloak,app.kubernetes.io/instance="+keycloak, "-o", "json")
 	g.Expect(err).NotTo(HaveOccurred())
 	list := &corev1.PodList{}
 	g.Expect(json.Unmarshal([]byte(output), list)).To(Succeed())
