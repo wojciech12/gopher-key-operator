@@ -490,7 +490,7 @@ func drawAbsent(ht *hegel.T, objects []referencedObject) []referencedObject {
 }
 
 // passWithout runs a pass while the absent objects are not there. It fails only
-// when the probes are built from one of them; otherwise the status names those
+// when the probes need one of them; otherwise the status names those
 // the pod cannot start without, and no optional one. objects is what the spec
 // refers to.
 func (c *cluster) passWithout(objects, absent []referencedObject) {
@@ -501,16 +501,10 @@ func (c *cluster) passWithout(objects, absent []referencedObject) {
 		return slices.ContainsFunc(absent, referencedObject{name: name}.is)
 	})
 	if lost {
-		// An optional reference may or may not stop the probes being built.
-		optional := slices.ContainsFunc(c.kc.Spec.AdditionalOptions, func(o v2beta1.ValueOrSecret) bool {
-			return o.Name == relativePathOption && o.Secret != nil && isSet(o.Secret.Optional)
-		})
-		if err == nil && !optional {
+		if err == nil {
 			c.ht.Errorf("built probes without the Secret their path is read from")
 		}
-		if err != nil {
-			return
-		}
+		return
 	}
 	c.must(err)
 	if isTrue(c.kc.Status.Conditions, v2beta1.ConditionHasErrors) {
@@ -549,11 +543,12 @@ func (c *cluster) passWithout(objects, absent []referencedObject) {
 	}
 }
 
-// probeSecrets returns the names of the Secrets the probes are built from.
+// probeSecrets returns the names of the Secrets the probes cannot be built
+// without.
 func probeSecrets(spec v2beta1.KeycloakSpec) []string {
 	var names []string
 	for _, o := range spec.AdditionalOptions {
-		if o.Name == relativePathOption && o.Secret != nil {
+		if o.Name == relativePathOption && o.Secret != nil && !isSet(o.Secret.Optional) {
 			names = append(names, o.Secret.Name)
 		}
 	}

@@ -316,6 +316,10 @@ func (r clientReconciler) relativePath(ctx context.Context, kc *v2beta1.Keycloak
 		}
 		data, err := r.secretData(ctx, kc.Namespace, o.Secret.Name, o.Secret.Key)
 		if err != nil {
+			// The server's variable is unset too. A failed read says nothing of it.
+			if isSet(o.Secret.Optional) && (apierrors.IsNotFound(err) || errors.Is(err, errNoKey)) {
+				continue
+			}
 			return "", nil, err
 		}
 		secrets[builders.SecretKey{Name: o.Secret.Name, Key: o.Secret.Key}] = string(data[0])
@@ -324,6 +328,8 @@ func (r clientReconciler) relativePath(ctx context.Context, kc *v2beta1.Keycloak
 	path, err := builders.RelativePath(kc, secrets)
 	return path, private, err
 }
+
+var errNoKey = errors.New("has no key")
 
 // secretData returns the values of the keys, all of which the Secret must have.
 func (r clientReconciler) secretData(ctx context.Context, namespace, name string, keys ...string) ([][]byte, error) {
@@ -335,7 +341,7 @@ func (r clientReconciler) secretData(ctx context.Context, namespace, name string
 	for i, key := range keys {
 		value, ok := secret.Data[key]
 		if !ok {
-			return nil, fmt.Errorf("the Secret %s has no key %s", name, key)
+			return nil, fmt.Errorf("the Secret %s %w %s", name, errNoKey, key)
 		}
 		values[i] = value
 	}
