@@ -172,6 +172,16 @@ func expectServers(image string, replaced []string, within time.Duration) []stri
 	return uids
 }
 
+// evict asks for the pod to be evicted, as kubectl drain does.
+func evict(pod string) error {
+	cmd := exec.Command("kubectl", "create", "--raw",
+		fmt.Sprintf("/api/v1/namespaces/%s/pods/%s/eviction", namespace, pod), "-f", "-")
+	cmd.Stdin = strings.NewReader(fmt.Sprintf(
+		`{"apiVersion":"policy/v1","kind":"Eviction","metadata":{"name":%q,"namespace":%q}}`, pod, namespace))
+	_, err := utils.Run(cmd)
+	return err
+}
+
 // nudge changes only an annotation, which makes the operator run a pass now and
 // the next one a minute later.
 var nudges int
@@ -235,6 +245,7 @@ func describeKeycloak() {
 		AfterAll(func() {
 			_, _ = kubectl("delete", "keycloak", standIn, "--ignore-not-found")
 			_, _ = kubectl("delete", "service", "theirs", "--ignore-not-found")
+			_, _ = kubectl("delete", "poddisruptionbudget", "theirs", "--ignore-not-found")
 			_, _ = kubectl("delete", "secret", "standin-db", "--ignore-not-found")
 		})
 
@@ -255,10 +266,22 @@ func describeKeycloak() {
 			Expect(admin).NotTo(Equal("MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="))
 		})
 
+		It("refuses to evict both servers at once", func() {
+			Eventually(func() string {
+				return field("poddisruptionbudget/standin-disruption-budget", "{.status.disruptionsAllowed}")
+			}).Should(Equal("1"))
+			uid := field("pod/standin-0", "{.metadata.uid}")
+			// This one takes 10 seconds to stop.
+			Expect(evict(standIn + "-0")).To(Succeed())
+			Expect(evict(standIn + "-1")).To(MatchError(ContainSubstring("disruption budget")))
+			servers = expectServers(oldImage, []string{uid}, 2*time.Minute)
+		})
+
 		It("brings back the objects that are deleted", func() {
 			for _, object := range []string{
 				"service/standin-service", "service/standin-discovery", "ingress/standin-ingress",
-				"networkpolicy/standin-network-policy", "statefulset/standin",
+				"networkpolicy/standin-network-policy", "poddisruptionbudget/standin-disruption-budget",
+				"statefulset/standin",
 			} {
 				uid := field(object, "{.metadata.uid}")
 				// The reread is a minute away, so only a watch brings it back in time.
@@ -360,6 +383,20 @@ func describeKeycloak() {
 			Expect(gone).To(Equal([]string{standIn + "-1", standIn + "-0"}))
 		})
 
+		It("makes way for a disruption budget of the user's own", func() {
+			ours := func() string {
+				return field("poddisruptionbudget/standin-disruption-budget", "{.metadata.uid}")
+			}
+			// The reread is a minute away, so only a watch is this quick.
+			nudge()
+			mustKubectl("create", "poddisruptionbudget", "theirs", "--max-unavailable=1",
+				"--selector=app.kubernetes.io/instance="+standIn)
+			Eventually(ours, 20*time.Second).Should(BeEmpty())
+			nudge()
+			mustKubectl("delete", "poddisruptionbudget", "theirs")
+			Eventually(ours, 20*time.Second).ShouldNot(BeEmpty())
+		})
+
 		It("leaves a Service that someone else made", func() {
 			mustKubectl("create", "service", "clusterip", "theirs", "--tcp=80")
 			made := field("service/theirs", "{.metadata.resourceVersion}")
@@ -373,6 +410,9 @@ func describeKeycloak() {
 			// The garbage collector would take a Service the Keycloak owned.
 			mustKubectl("delete", "keycloak", standIn)
 			Eventually(func() string { return field("statefulset/standin", "{.metadata.uid}") }).Should(BeEmpty())
+			Eventually(func() string {
+				return field("poddisruptionbudget/standin-disruption-budget", "{.metadata.uid}")
+			}).Should(BeEmpty())
 			Expect(slices.Contains(strings.Fields(mustKubectl("get", "services", "-o",
 				"jsonpath={.items[*].metadata.name}")), "theirs")).To(BeTrue())
 		})
