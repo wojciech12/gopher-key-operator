@@ -175,10 +175,6 @@ var _ = Describe("Two real servers", Label("real-servers"), Ordered, func() {
 
 		By("starting two Keycloak servers")
 		apply(realServers)
-		Eventually(func() string {
-			return field("keycloak/"+sample, `{.status.conditions[?(@.type=="Ready")].status}`)
-		}, 10*time.Minute).Should(Equal("True"))
-		servers = expectRolledOut(nil)
 	})
 
 	// The cluster is thrown away with everything in it, so nothing is deleted.
@@ -212,7 +208,12 @@ var _ = Describe("Two real servers", Label("real-servers"), Ordered, func() {
 				}
 				g.Expect(sizes).To(Equal([]string{"2.0"}), "cluster size that %s sees", pod)
 			}
-		}).Should(Succeed())
+			// The servers' first start is part of this wait.
+		}, 10*time.Minute).Should(Succeed())
+		Eventually(func() string {
+			return field("keycloak/"+sample, `{.status.conditions[?(@.type=="Ready")].status}`)
+		}).Should(Equal("True"))
+		servers = expectRolledOut(nil)
 	})
 
 	It("imports a realm, which then answers", func() {
