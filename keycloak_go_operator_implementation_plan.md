@@ -111,6 +111,7 @@ Exit: the recorded-output comparison passes with the ignored values, and the pro
 * Disruption budget, an addition: the official operator makes none. Each `Keycloak` owns one `policy/v1` PodDisruptionBudget, `<name>-disruption-budget`, with `maxUnavailable: 1` and `unhealthyPodEvictionPolicy: AlwaysAllow`, so that a node drain evicts one server at a time, a single server can still be drained and a server that is not ready can always be evicted. A ready server waits until all the others are ready. Kubernetes refuses every eviction of a pod that two budgets cover, so while another budget covers a server the operator makes none and removes its own. It has no setting. Scaling and the stop of step 4 evict nothing, so the budget does not limit them.
 * Order in a pass: the NetworkPolicy is applied, or the switched-off one deleted, before any Secret or ConfigMap is read and before the StatefulSet. An error later in the pass, such as a Secret that cannot be read or a Service name that is taken, leaves the NetworkPolicy in place. A pass that cannot write the NetworkPolicy stops there.
 * Status: conditions `Ready`, `HasErrors`, `RollingUpdate` and `RecreateUpdateUsed`. Also `observedGeneration`, `instances`, `selector`, and the scale subresource. Conditions have no `reason` field, as in the official operator, so the condition type is not `metav1.Condition`. Status is written only when it differs.
+* Events and columns: Kubernetes Events (`events.k8s.io`) on the resource mark real transitions, and a pass with the same result records none. Their notes are fixed text, and the status holds the reason. Printer columns show readiness and errors in `kubectl get`.
 * Only one namespace: `WATCH_NAMESPACE` that names several, or none, is refused.
 * `instances` defaults to 1 in the CRD, so that the scale subresource can always be read. The official operator writes the 1 into the spec itself.
 * Pause: while the annotation `operator.keycloak.org/pause` is `"true"`, in any case of letters as in the official operator, the operator changes no child resource.
@@ -118,7 +119,7 @@ Exit: the recorded-output comparison passes with the ignored values, and the pro
 * The operator changes no object of a child's name that it did not make: one without its `app.kubernetes.io/managed-by` label and not owned by the `Keycloak` stops the pass with an error.
 * While pods are not ready, `Ready` names why Kubernetes does not start them. Server logs are never copied.
 * `image` must be one word: an empty or padded value is refused by the CRD.
-* Rights: the leader-election Role has no ConfigMap rights. `pods` has `list` only, and pods are read from the API server, not from a cache.
+* Rights: the leader-election Role has no ConfigMap rights. `pods` has `list` only, and pods are read from the API server, not from a cache. `events.k8s.io` `events` has `create` and `patch`.
 * A StatefulSet made with ordered pod management cannot be changed to parallel. It is deleted once, with `kubectl delete statefulset --cascade=foreground`, which removes its pods first.
 * Secrets and ConfigMaps: the operator does not cache them. It reads them by name, and reads again after 60 seconds. This covers the TLS and database Secrets and the ConfigMaps that truststores and the cache file use. A hash of the content goes into the pod template and triggers a rollout when it changes. A rotated Secret is noticed up to 60 seconds later. Kubebuilder's default client would list and cache all Secrets, so the operator's RBAC rule for Secrets has no `list` or `watch`: `get`, and `create` for the Secrets it makes.
 * The published hashes of Secrets are HMAC-SHA-256. The random key is in the Secret `<name>-secret-hash-key`, which the operator creates once and never changes. On a plain hash, anyone who may read pods but no Secrets could test guesses of a weak password (upstream's CVE-2026-136451).
@@ -208,7 +209,7 @@ The check is a recorded comparison, not a proof.
 * These values are ignored in the comparison, because they cannot match between two runs:
   * the admin password, which is random;
   * the `update-hash` annotation, and the `watched-*-hash` annotations. Both hash text made by Java's serializer.
-* `podManagementPolicy` is ignored too: it is parallel here on purpose (step 2), and a test of its own checks it. The live comparison of section 6.2 must also ignore the `cache-hash` annotation, and the `image` and `cache-hash` annotations of the pod template, which the official operator does not write.
+* `podManagementPolicy` is ignored too: it is parallel here on purpose (step 2), and a test of its own checks it. The live comparison of section 6.2 must also ignore the `cache-hash` annotation, the `updating` annotation, which this operator keeps while an update runs, and the `image` and `cache-hash` annotations of the pod template, which the official operator does not write.
 * Wording: the check says that the output agrees with the official output on every value that is not ignored.
 
 ## 6. Later
@@ -227,7 +228,7 @@ Version 1 leaves out the parts below. The table shows what version 1 uses instea
 * OpenTelemetry tracing: a root span per reconcile and child spans per resource apply and per secret hash. W3C `traceparent` is propagated on Kubernetes client calls. A `keycloak.org/traceparent` annotation links the reconcile to an external deployment trace. Configure with the standard `OTEL_*` variables. No-op when unset.
 * Custom Prometheus metrics: `keycloak_operator_instance_ready`, `keycloak_operator_replicas`, `keycloak_operator_step_duration_seconds`, `keycloak_operator_ssa_patches_total`, `keycloak_operator_secret_rotations_total`, `keycloak_operator_realm_imports_total`, `keycloak_operator_upstream_spec_drift_info`.
 * When a metric's version changes, its old series must be deleted. An upgrade otherwise leaves the old `ready` series at 1.
-* Structured logs carry `trace_id`, `span_id`, `keycloak_cr` and `namespace`. Kubernetes Events mark critical transitions.
+* Structured logs carry `trace_id`, `span_id`, `keycloak_cr` and `namespace`.
 * Packaging: a `ServiceMonitor`, Grafana dashboards, PrometheusRule alert templates, and a local OpenTelemetry stack for `kind`.
 * Image size: a manager with both OpenTelemetry exporters is 46 MB, or 15 MB compressed. The step 6 image limit must be measured again when this part lands.
 * Exit: one CR update gives a complete trace from reconcile through secret hash, Service and StatefulSet apply, to API round trips. The Grafana panels fill in.

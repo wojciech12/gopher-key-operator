@@ -18,6 +18,9 @@ spec:
     - jsonPath: .status.conditions[?(@.type=="Done")].status
       name: Done
       type: string
+    - jsonPath: .status.conditions[?(@.type=="HasErrors")].status
+      name: HasErrors
+      type: string
     name: v2beta1
     schema:
       openAPIV3Schema:

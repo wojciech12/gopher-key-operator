@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -44,6 +45,8 @@ type KeycloakOIDCClientReconciler struct {
 	Scheme *runtime.Scheme
 	// Dial replaces the network's dialer. Tests set it; nil is the network.
 	Dial dialer
+	// Recorder records the Events; nil records none.
+	Recorder events.EventRecorder
 }
 
 // +kubebuilder:rbac:groups=k8s.keycloak.org,namespace=gopher-key-operator-system,resources=keycloakoidcclients,verbs=get;list;watch;patch
@@ -61,7 +64,7 @@ func (r *KeycloakOIDCClientReconciler) SetupWithManager(mgr ctrl.Manager) error 
 }
 
 func (r *KeycloakOIDCClientReconciler) shared() clientReconciler {
-	return clientReconciler{Client: r.Client, kind: oidcKind{}, dial: r.Dial}
+	return clientReconciler{Client: r.Client, kind: oidcKind{}, dial: r.Dial, recorder: r.Recorder}
 }
 
 type oidcKind struct{}

@@ -95,6 +95,9 @@ func clientOptions() client.Options {
 	}}
 }
 
+// eventSource names the operator on the Events it records.
+const eventSource = "keycloak-operator"
+
 func keycloakReconciler(c client.Client, s *runtime.Scheme) *controller.KeycloakReconciler {
 	return &controller.KeycloakReconciler{Client: c, Scheme: s, ProxyEnv: proxyEnv()}
 }
@@ -256,27 +259,33 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := keycloakReconciler(mgr.GetClient(), mgr.GetScheme()).SetupWithManager(mgr); err != nil {
+	recorder := mgr.GetEventRecorder(eventSource)
+	keycloak := keycloakReconciler(mgr.GetClient(), mgr.GetScheme())
+	keycloak.Recorder = recorder
+	if err := keycloak.SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloak")
 		os.Exit(1)
 	}
 	if err := (&controller.KeycloakRealmImportReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		Recorder: recorder,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloakrealmimport")
 		os.Exit(1)
 	}
 	if err := (&controller.KeycloakOIDCClientReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		Recorder: recorder,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloakoidcclient")
 		os.Exit(1)
 	}
 	if err := (&controller.KeycloakSAMLClientReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		Recorder: recorder,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "keycloaksamlclient")
 		os.Exit(1)

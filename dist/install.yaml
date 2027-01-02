@@ -242,6 +242,9 @@ spec:
     - jsonPath: .status.conditions[?(@.type=="Done")].status
       name: Done
       type: string
+    - jsonPath: .status.conditions[?(@.type=="HasErrors")].status
+      name: HasErrors
+      type: string
     name: v2beta1
     schema:
       openAPIV3Schema:
@@ -375,7 +378,20 @@ spec:
     singular: keycloak
   scope: Namespaced
   versions:
-  - name: v2beta1
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.instances
+      name: ReadyServers
+      type: integer
+    - jsonPath: .status.conditions[?(@.type=="HasErrors")].status
+      name: HasErrors
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v2beta1
     schema:
       openAPIV3Schema:
         description: Keycloak is the Schema for the keycloaks API
@@ -10559,6 +10575,13 @@ rules:
   verbs:
   - create
   - get
+- apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
 - apiGroups:
   - k8s.keycloak.org
   resources:

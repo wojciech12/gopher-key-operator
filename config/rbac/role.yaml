@@ -52,6 +52,13 @@ rules:
   - create
   - get
 - apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
   - k8s.keycloak.org
   resources:
   - keycloakoidcclients

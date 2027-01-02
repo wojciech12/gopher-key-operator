@@ -34,6 +34,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlcontroller "sigs.k8s.io/controller-runtime/pkg/controller"
@@ -51,11 +52,15 @@ type KeycloakRealmImportReconciler struct {
 	// Client must read Secrets, Jobs and StatefulSets from the API server.
 	client.Client
 	Scheme *runtime.Scheme
+	// Recorder records the Events; nil records none.
+	Recorder events.EventRecorder
 }
 
 // importState is what a pass saw, for the status.
 type importState struct {
 	started, done bool
+	// jobFailed says that the problem is a failed run of the Job.
+	jobFailed bool
 	// problem turns HasErrors on; waiting says why nothing was started yet.
 	problem, waiting string
 }
@@ -85,9 +90,14 @@ func (r *KeycloakRealmImportReconciler) Reconcile(ctx context.Context, req ctrl.
 	}
 	status := v2beta1.KeycloakRealmImportStatus{Conditions: state.conditions(imp, metav1.Now())}
 	if !equality.Semantic.DeepEqual(status, imp.Status) {
+		before := imp.Status.Conditions
 		imp.Status = status
-		if statusErr := r.Status().Update(ctx, imp); statusErr != nil && err == nil {
+		statusErr := r.Status().Update(ctx, imp)
+		if statusErr != nil && err == nil {
 			return ctrl.Result{}, statusErr
+		}
+		if statusErr == nil {
+			r.recordChanges(imp, state, before)
 		}
 	}
 	if err != nil || state.done {
@@ -95,6 +105,21 @@ func (r *KeycloakRealmImportReconciler) Reconcile(ctx context.Context, req ctrl.
 	}
 	// Neither the Job nor the server is watched.
 	return ctrl.Result{RequeueAfter: retryAfter}, nil
+}
+
+// recordChanges records what the new status of imp says for the first time. A
+// done import is not passed over again, so that it finishes once.
+func (r *KeycloakRealmImportReconciler) recordChanges(imp *v2beta1.KeycloakRealmImport, state importState,
+	before []v2beta1.KeycloakCondition) {
+	switch {
+	case state.done:
+		record(r.Recorder, imp, eventImported)
+	case !newProblem(before, imp.Status.Conditions):
+	case state.jobFailed:
+		record(r.Recorder, imp, eventImportFailed)
+	default:
+		record(r.Recorder, imp, eventFailed)
+	}
 }
 
 func (r *KeycloakRealmImportReconciler) importRealm(ctx context.Context, imp *v2beta1.KeycloakRealmImport) (importState, error) {
@@ -223,7 +248,7 @@ func jobState(imp *v2beta1.KeycloakRealmImport, job *batchv1.Job) (importState, 
 		return importState{done: true}, nil
 	case job.Status.Failed > 0:
 		// Its log is not copied: it could hold parts of the realm.
-		return importState{started: true, problem: "A run of the import Job failed, see the log of Job " + job.Name}, nil
+		return importState{started: true, jobFailed: true, problem: "A run of the import Job failed, see the log of Job " + job.Name}, nil
 	}
 	return importState{started: true}, nil
 }
