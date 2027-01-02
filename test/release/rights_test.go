@@ -33,18 +33,16 @@ Role /secrets: create get
 Role /services: create get list patch watch
 Role apps/statefulsets: create get list patch watch
 Role batch/jobs: create get
-Role coordination.k8s.io/leases: create delete get list patch update watch
+Role coordination.k8s.io/leases: create get update
 Role k8s.keycloak.org/keycloakoidcclients: get list patch watch
-Role k8s.keycloak.org/keycloakoidcclients/finalizers: update
 Role k8s.keycloak.org/keycloakoidcclients/status: patch
 Role k8s.keycloak.org/keycloakrealmimports: get list watch
 Role k8s.keycloak.org/keycloakrealmimports/finalizers: update
-Role k8s.keycloak.org/keycloakrealmimports/status: get patch update
-Role k8s.keycloak.org/keycloaks: create delete get list patch update watch
+Role k8s.keycloak.org/keycloakrealmimports/status: update
+Role k8s.keycloak.org/keycloaks: get list watch
 Role k8s.keycloak.org/keycloaks/finalizers: update
-Role k8s.keycloak.org/keycloaks/status: get patch update
+Role k8s.keycloak.org/keycloaks/status: update
 Role k8s.keycloak.org/keycloaksamlclients: get list patch watch
-Role k8s.keycloak.org/keycloaksamlclients/finalizers: update
 Role k8s.keycloak.org/keycloaksamlclients/status: patch
 Role networking.k8s.io/ingresses: create delete get list patch watch
 Role networking.k8s.io/networkpolicies: create delete get list patch watch
