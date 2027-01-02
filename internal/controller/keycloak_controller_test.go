@@ -19,9 +19,11 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -33,6 +35,7 @@ import (
 	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -78,6 +81,16 @@ func (c unreadableSecrets) Get(ctx context.Context, key client.ObjectKey, obj cl
 		return apierrors.NewForbidden(corev1.Resource("secrets"), key.Name, errors.New("refused by the test"))
 	}
 	return c.Client.Get(ctx, key, obj, opts...)
+}
+
+// withoutEvents is a client that may not list Events.
+type withoutEvents struct{ client.Client }
+
+func (c withoutEvents) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if _, ok := list.(*corev1.EventList); ok {
+		return errors.New("refused")
+	}
+	return c.Client.List(ctx, list, opts...)
 }
 
 // Each of these intents is from step 3 of the implementation plan.
@@ -485,6 +498,75 @@ var _ = Describe("Keycloak Controller", func() {
 		written := kc.ResourceVersion
 		pass()
 		Expect(kc.ResourceVersion).To(Equal(written))
+	})
+
+	// A refused pod never exists, so only the StatefulSet's Events say why.
+	It("says why Kubernetes refuses a server pod, until the pod exists", func() {
+		update(func() { kc.Spec.Instances = new(int32(2)) })
+		pass()
+		sts := &appsv1.StatefulSet{}
+		Expect(get("keycloak-sample", sts)).To(Succeed())
+		play(sts, sts.Generation, 0, 0)
+
+		// As the StatefulSet controller records it. envtest runs none.
+		record := func(uid types.UID, name, message string, second int) {
+			reason := "SuccessfulCreate"
+			if strings.Contains(message, "failed error: ") {
+				reason = "FailedCreate"
+			}
+			at := metav1.Date(2026, 1, 1, 10, 0, second, 0, time.UTC)
+			Expect(k8sClient.Create(ctx, &corev1.Event{Name: name, Namespace: namespace,
+				InvolvedObject: corev1.ObjectReference{Kind: "StatefulSet", Namespace: namespace, Name: sts.Name, UID: uid},
+				Reason:         reason, Message: message, FirstTimestamp: at, LastTimestamp: at})).To(Succeed())
+		}
+		created := "Create Pod keycloak-sample-%d in StatefulSet keycloak-sample "
+		refused := `failed error: pods "keycloak-sample-%d" is forbidden: ` +
+			"error looking up service account: serviceaccount \"absent\" not found"
+		why := func(pod int) string {
+			return fmt.Sprintf("keycloak-sample-%d: FailedCreate: ", pod) +
+				strings.TrimPrefix(fmt.Sprintf(refused, pod), "failed error: ")
+		}
+		record(sts.UID, "first", fmt.Sprintf(created+refused, 0, 0), 1)
+		record(sts.UID, "second", "(combined from similar events): create"+
+			strings.TrimPrefix(fmt.Sprintf(created+refused, 1, 1), "Create"), 1)
+		record("of-an-earlier-statefulset", "earlier", fmt.Sprintf(created, 1)+"failed error: old", 9)
+		pass()
+		Expect(*condition("Ready").Message).To(Equal("Waiting for more replicas\n" + why(0) + "\n" + why(1)))
+
+		pod := func(name string) *corev1.Pod {
+			return &corev1.Pod{Name: name, Namespace: namespace, Labels: sts.Spec.Template.Labels,
+				Annotations: sts.Spec.Template.Annotations,
+				Spec:        sts.Spec.Template.Spec}
+		}
+		Expect(k8sClient.Create(ctx, pod("keycloak-sample-0"))).To(Succeed())
+		pass()
+		Expect(*condition("Ready").Message).To(Equal("Waiting for more replicas\n" + why(1)))
+
+		// The second pod was created later and is gone again, as one being
+		// replaced is: its stored refusal is old.
+		record(sts.UID, "created", fmt.Sprintf(created, 1)+"successful", 2)
+		pass()
+		Expect(*condition("Ready").Message).To(Equal("Waiting for more replicas"))
+
+		// Replacing it is refused: the newer refusal counts.
+		record(sts.UID, "replacement", fmt.Sprintf(created+refused, 1, 1), 3)
+		pass()
+		Expect(*condition("Ready").Message).To(Equal("Waiting for more replicas\n" + why(1)))
+
+		// A failed read costs the reason only: Ready still follows the pods.
+		play(sts, sts.Generation, 2, 2)
+		pass()
+		Expect(condition("Ready").Status).To(Equal(metav1.ConditionTrue))
+		play(sts, sts.Generation, 1, 1)
+		r.Client = withoutEvents{k8sClient}
+		_, err := reconcileKeycloak(r, kc)
+		unread := "could not list the Events of StatefulSet keycloak-sample: refused"
+		Expect(err).To(MatchError(unread))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(kc), kc)).To(Succeed())
+		Expect(condition("Ready").Status).To(Equal(metav1.ConditionFalse))
+		Expect(*condition("Ready").Message).To(Equal("Waiting for more replicas"))
+		Expect(condition("HasErrors").Status).To(Equal(metav1.ConditionTrue))
+		Expect(*condition("HasErrors").Message).To(HavePrefix(unread))
 	})
 
 	// Plan step 4: an image change stops all old pods before the first new pod

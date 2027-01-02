@@ -96,6 +96,7 @@ type KeycloakReconciler struct {
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=secrets,verbs=get;create
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=configmaps,verbs=get
 // +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=pods,verbs=list
+// +kubebuilder:rbac:groups="",namespace=gopher-key-operator-system,resources=events,verbs=list
 
 // Reconcile brings the objects a Keycloak asks for up to date and reports on
 // them in its status and metrics. A paused Keycloak is left alone, status
@@ -114,11 +115,16 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	}
 
 	seen, err := r.apply(ctx, kc)
+	if err == nil {
+		seen.refusals, seen.unread = r.refusals(ctx, seen.statefulSet, seen.pods)
+	}
 	var status v2beta1.KeycloakStatus
 	if err != nil {
 		status = errorStatus(kc, err, metav1.Now())
 	} else {
 		status = observedStatus(kc, seen, metav1.Now())
+		// Tried again like any failed request.
+		err = seen.unread
 	}
 	recordMetrics(kc, status)
 	if !equality.Semantic.DeepEqual(status, kc.Status) {
@@ -156,8 +162,11 @@ func (r *KeycloakReconciler) recordChanges(kc *v2beta1.Keycloak, before, after [
 
 // observation is what a pass saw, for the status.
 type observation struct {
-	statefulSet       *appsv1.StatefulSet
-	pods              []corev1.Pod
+	statefulSet *appsv1.StatefulSet
+	pods        []corev1.Pod
+	refusals    []string
+	// unread is why the refusals could not be read.
+	unread            error
 	missingSecrets    []string
 	missingConfigMaps []string
 }

@@ -148,11 +148,15 @@ func observedStatus(kc *v2beta1.Keycloak, seen observation, now metav1.Time) v2b
 	} else if sts.Status.ReadyReplicas < instances(kc) {
 		rep.notReady = append(rep.notReady, "Waiting for more replicas")
 		rep.notReady = append(rep.notReady, podProblems(seen.pods)...)
+		rep.notReady = append(rep.notReady, seen.refusals...)
 	}
 	if sts.Annotations[builders.MigratingAnnotation] == strconv.FormatBool(true) {
 		rep.notReady = append(rep.notReady, "Performing Keycloak update, scaling down the deployment")
 	} else if isRolling(sts) {
 		rep.rolling = append(rep.rolling, "Rolling out deployment update")
+	}
+	if seen.unread != nil {
+		rep.errors = append(rep.errors, seen.unread.Error())
 	}
 	if len(seen.missingConfigMaps) > 0 {
 		rep.warn("The following ConfigMaps are missing: %s", strings.Join(seen.missingConfigMaps, ", "))

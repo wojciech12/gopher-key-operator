@@ -90,7 +90,7 @@ func proxyEnv() map[string]string {
 func clientOptions() client.Options {
 	return client.Options{Cache: &client.CacheOptions{
 		DisableFor: []client.Object{&corev1.Secret{}, &corev1.ConfigMap{}, &appsv1.StatefulSet{}, &corev1.Pod{},
-			&batchv1.Job{}, &k8skeycloakorgv2alpha1.KeycloakOIDCClient{},
+			&batchv1.Job{}, &corev1.Event{}, &k8skeycloakorgv2alpha1.KeycloakOIDCClient{},
 			&k8skeycloakorgv2alpha1.KeycloakSAMLClient{}},
 	}}
 }
