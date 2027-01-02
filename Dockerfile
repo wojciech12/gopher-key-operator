@@ -1,6 +1,8 @@
 # Build the manager binary
 # Override BASE_IMAGE to build from another registry, e.g. docker.io/library/golang:1.27.5
-ARG BASE_IMAGE=golang:1.27.5
+ARG BASE_IMAGE=toolchain
+# Dependabot updates the Go release in a FROM line, not in an ARG, so the default has a stage of its own.
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS toolchain
 # The build runs on the machine's own platform and cross-compiles, so no platform is emulated.
 FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS builder
 ARG TARGETOS
@@ -32,7 +34,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -a -trim
 
 # Use distroless as minimal base image to package the manager binary
 # Refer to https://github.com/GoogleContainerTools/distroless for more details
-FROM gcr.io/distroless/static:nonroot
+FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 # The source label links the published package to the repository.
 LABEL org.opencontainers.image.source="https://github.com/wojciech12/gopher-key-operator" \
       org.opencontainers.image.licenses="Apache-2.0"

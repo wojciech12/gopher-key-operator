@@ -1,0 +1,51 @@
+name: Security watch
+
+# Opens an issue for a newer Keycloak release or a known vulnerability: see hack/security-watch/run.sh.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      pin:
+        description: Compare the Keycloak releases with this one instead of the pinned one
+        required: false
+
+permissions: {}
+
+# Two runs at once could both open the same issue.
+concurrency:
+  group: security-watch
+
+jobs:
+  watch:
+    # An issue speaks of main, so no other branch is scanned.
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      issues: write
+    name: Watch for releases and vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install Trivy
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/trivy.tar.gz" https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/trivy"
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy" trivy
+          echo "$RUNNER_TEMP/trivy" >>"$GITHUB_PATH"
+
+      - name: Open an issue for what is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ inputs.pin }}
+        run: hack/security-watch/run.sh
